@@ -16,6 +16,8 @@ Modern, lightweight, portable, and multithreading-ready GUI extension for **[Thr
 - **2-layer Euphoria API:**
   - **Layer 1 (`include/ext/lvgl/ui.e`):** declarative `ui_*` API with integer widget IDs, dark-theme defaults, and zero `call_back()` trampolines.
   - **Layer 2 (`widgets.e`, `layout.e`, `style.e`, `events.e`):** full widget, Flexbox/Grid, styling, event queue / raw callback, and channel bridge APIs.
+- **Dynamic themes & external `.theme` files:** built-in OS-inspired presets (`auto`, `fluent`, `adwaita`, `nord`, `dracula`, `default`) with dark/light modes plus hot-reloadable plain-text `.theme` files (`key = value`).
+- **Selectable live window resizing:** continuous `realtime` redraw during drag by default (via `SDL_AddEventWatch`), switchable to `deferred` at runtime with `ui_set_resize_mode()` / `lvgl_set_resize_mode()`.
 
 ## Quick Start (Layer 1 — ~20 lines)
 
@@ -91,9 +93,9 @@ eui demo/ext/lvgl/01_hello_lvgl.ex
 ## Documentation
 
 - [Extension Overview](docs/ext/lvgl/README.md)
-- [API Reference](docs/ext/lvgl/API.md) (167 routines, 191 constants, 1 variable)
+- [API Reference](docs/ext/lvgl/API.md) (177 routines, 221 constants, 1 variable)
 - [Threading & Concurrency Guide](docs/ext/lvgl/THREADING.md)
-- [Demos](demo/ext/lvgl/README.md)
+- [Demos](demo/ext/lvgl/README.md) (`01..07`, including themes, live resize, and complete widget gallery)
 
 ## License
 

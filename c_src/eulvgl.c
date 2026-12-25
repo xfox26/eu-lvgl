@@ -197,9 +197,31 @@ typedef struct {
  * ============================================================================ */
 
 typedef struct {
+    uint32_t dark;
+    uint32_t bg;
+    uint32_t surface;
+    uint32_t surface_alt;
+    uint32_t hover;
+    uint32_t pressed;
+    uint32_t border;
+    uint32_t text;
+    uint32_t muted;
+    uint32_t primary;
+    uint32_t primary_hover;
+    uint32_t secondary;
+    uint32_t primary_text;
+    uint32_t radius;
+    uint32_t border_width;
+    uint32_t pad;
+    uint32_t font_size;
+} eulvgl_theme_cfg_t;
+
+typedef struct {
     SDL_Window         *window;
     SDL_Renderer       *renderer;
     SDL_Texture        *texture;
+    SDL_WindowID        window_id;
+    SDL_ThreadID        main_thread_id;
     lv_display_t       *disp;
     lv_indev_t         *mouse_indev;
     lv_indev_t         *keypad_indev;
@@ -207,6 +229,9 @@ typedef struct {
     uint32_t           *fb;
     int                 width;
     int                 height;
+    int                 resize_mode;
+    bool                in_resize;
+    bool                watch_registered;
     int32_t             mouse_x;
     int32_t             mouse_y;
     int16_t             wheel_diff;
@@ -214,6 +239,26 @@ typedef struct {
     bool                lvgl_inited;
     bool                sdl_inited;
     bool                dirty;
+
+    /* Reusable desktop theme & styles (updated in-place — zero leaks on theme switch). */
+    eulvgl_theme_cfg_t  theme_cfg;
+    lv_theme_t         *custom_theme;
+    bool                styles_inited;
+    lv_style_t          st_scr;
+    lv_style_t          st_btn;
+    lv_style_t          st_btn_hover;
+    lv_style_t          st_btn_pressed;
+    lv_style_t          st_btn_focused;
+    lv_style_t          st_btn_disabled;
+    lv_style_t          st_input;
+    lv_style_t          st_input_focused;
+    lv_style_t          st_label;
+    lv_style_t          st_bar_bg;
+    lv_style_t          st_indicator;
+    lv_style_t          st_knob;
+    lv_style_t          st_cb_ind;
+    lv_style_t          st_cb_checked;
+    lv_style_t          st_table_cell;
 
     eulvgl_key_ev_t     key_q[EULVGL_KEY_Q_SIZE];
     int                 key_q_head;
@@ -613,7 +658,8 @@ static void eulvgl_handle_event(const SDL_Event *ev) {
             }
             break;
 
-        case SDL_EVENT_WINDOW_RESIZED: {
+        case SDL_EVENT_WINDOW_RESIZED:
+        case SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED: {
             int nw = ev->window.data1;
             int nh = ev->window.data2;
             if (nw > 0 && nh > 0 && (nw != g_state.width || nh != g_state.height)) {
@@ -635,6 +681,405 @@ static void eulvgl_handle_event(const SDL_Event *ev) {
         default:
             break;
     }
+}
+
+/* ============================================================================
+ * Live resize event watch (runs during Windows modal WM_SIZING loop)
+ * ============================================================================ */
+
+static bool SDLCALL eulvgl_event_watch(void *userdata, SDL_Event *ev) {
+    (void)userdata;
+    if (!ev || g_state.resize_mode != EULVGL_RESIZE_REALTIME) {
+        return true;
+    }
+    if (!atomic_load_explicit(&g_running, memory_order_acquire) || g_state.in_resize) {
+        return true;
+    }
+    if (!g_state.window || !g_state.disp || SDL_GetCurrentThreadID() != g_state.main_thread_id) {
+        return true;
+    }
+    if (ev->type == SDL_EVENT_WINDOW_RESIZED || ev->type == SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED) {
+        if (ev->window.windowID != g_state.window_id) {
+            return true;
+        }
+        int nw = ev->window.data1;
+        int nh = ev->window.data2;
+        if (nw > 0 && nh > 0 && (nw != g_state.width || nh != g_state.height)) {
+            g_state.in_resize = true;
+            if (eulvgl_recreate_framebuffer(nw, nh) == 0) {
+                lv_display_set_resolution(g_state.disp, nw, nh);
+                lv_display_set_buffers(
+                    g_state.disp,
+                    g_state.fb,
+                    NULL,
+                    (uint32_t)((size_t)nw * (size_t)nh * sizeof(uint32_t)),
+                    LV_DISPLAY_RENDER_MODE_DIRECT
+                );
+                lv_obj_invalidate(lv_screen_active());
+                lv_refr_now(g_state.disp);
+                eulvgl_present();
+            }
+            g_state.in_resize = false;
+        }
+    } else if (ev->type == SDL_EVENT_WINDOW_EXPOSED) {
+        if (ev->window.windowID == g_state.window_id && g_state.fb) {
+            g_state.in_resize = true;
+            g_state.dirty = true;
+            eulvgl_present();
+            g_state.in_resize = false;
+        }
+    }
+    return true;
+}
+
+/* ============================================================================
+ * Desktop theme engine (built-in presets + token overrides, zero allocations)
+ * ============================================================================ */
+
+static void eulvgl_load_preset_cfg(int preset_id, int dark_mode) {
+    int p = preset_id;
+    if (p == EULVGL_THEME_AUTO) {
+#if defined(_WIN32)
+        p = EULVGL_THEME_FLUENT;
+#else
+        p = EULVGL_THEME_ADWAITA;
+#endif
+    }
+    bool d = (dark_mode != 0);
+    eulvgl_theme_cfg_t *c = &g_state.theme_cfg;
+    c->dark = d ? 1U : 0U;
+    c->font_size = 14U;
+    c->border_width = 1U;
+    c->pad = 10U;
+
+    switch (p) {
+        case EULVGL_THEME_FLUENT:
+            c->radius = 6U;
+            if (d) {
+                c->bg = 0x202020U; c->surface = 0x2C2C2CU; c->surface_alt = 0x323232U;
+                c->hover = 0x3A3A3AU; c->pressed = 0x282828U; c->border = 0x454545U;
+                c->text = 0xFFFFFFU; c->muted = 0xA0A0A0U;
+                c->primary = 0x60CDFFU; c->primary_hover = 0x4CC2FFU;
+                c->secondary = 0x60CDFFU; c->primary_text = 0x000000U;
+            } else {
+                c->bg = 0xF3F3F3U; c->surface = 0xFFFFFFU; c->surface_alt = 0xFBFBFBU;
+                c->hover = 0xEDEDEDU; c->pressed = 0xE2E2E2U; c->border = 0xDCDCDCU;
+                c->text = 0x1A1A1AU; c->muted = 0x616161U;
+                c->primary = 0x0067C0U; c->primary_hover = 0x1975C5U;
+                c->secondary = 0x0067C0U; c->primary_text = 0xFFFFFFU;
+            }
+            break;
+
+        case EULVGL_THEME_ADWAITA:
+            c->radius = 8U;
+            if (d) {
+                c->bg = 0x242424U; c->surface = 0x303030U; c->surface_alt = 0x383838U;
+                c->hover = 0x454545U; c->pressed = 0x2A2A2AU; c->border = 0x4A4A4AU;
+                c->text = 0xFFFFFFU; c->muted = 0x9A9996U;
+                c->primary = 0x3584E4U; c->primary_hover = 0x4A90E8U;
+                c->secondary = 0x26A269U; c->primary_text = 0xFFFFFFU;
+            } else {
+                c->bg = 0xFAFAFAU; c->surface = 0xFFFFFFU; c->surface_alt = 0xEBEBEBU;
+                c->hover = 0xE0E0E0U; c->pressed = 0xD0D0D0U; c->border = 0xD6D6D6U;
+                c->text = 0x241F31U; c->muted = 0x5E5C64U;
+                c->primary = 0x3584E4U; c->primary_hover = 0x2B74CFU;
+                c->secondary = 0x26A269U; c->primary_text = 0xFFFFFFU;
+            }
+            break;
+
+        case EULVGL_THEME_NORD:
+            c->radius = 6U;
+            if (d) {
+                c->bg = 0x2E3440U; c->surface = 0x3B4252U; c->surface_alt = 0x434C5EU;
+                c->hover = 0x4C566AU; c->pressed = 0x2E3440U; c->border = 0x4C566AU;
+                c->text = 0xECEFF4U; c->muted = 0x9BA6B8U;
+                c->primary = 0x88C0D0U; c->primary_hover = 0x8FBCBBU;
+                c->secondary = 0xA3BE8CU; c->primary_text = 0x2E3440U;
+            } else {
+                c->bg = 0xECEFF4U; c->surface = 0xFFFFFFU; c->surface_alt = 0xE5E9F0U;
+                c->hover = 0xD8DEE9U; c->pressed = 0xC9D1DFU; c->border = 0xD0D7E2U;
+                c->text = 0x2E3440U; c->muted = 0x4C566AU;
+                c->primary = 0x5E81ACU; c->primary_hover = 0x4C709BU;
+                c->secondary = 0x81A1C1U; c->primary_text = 0xFFFFFFU;
+            }
+            break;
+
+        case EULVGL_THEME_DRACULA:
+            c->radius = 8U;
+            if (d) {
+                c->bg = 0x282A36U; c->surface = 0x343746U; c->surface_alt = 0x44475AU;
+                c->hover = 0x50546BU; c->pressed = 0x21222CU; c->border = 0x6272A4U;
+                c->text = 0xF8F8F2U; c->muted = 0xA6ACCDU;
+                c->primary = 0xBD93F9U; c->primary_hover = 0xCAA9FAU;
+                c->secondary = 0x50FA7BU; c->primary_text = 0x282A36U;
+            } else {
+                c->bg = 0xF8F8F2U; c->surface = 0xFFFFFFU; c->surface_alt = 0xECEBE4U;
+                c->hover = 0xE0DFD6U; c->pressed = 0xD2D1C6U; c->border = 0xBDBCC7U;
+                c->text = 0x282A36U; c->muted = 0x6272A4U;
+                c->primary = 0x7C4DFFU; c->primary_hover = 0x6938F5U;
+                c->secondary = 0x2E9E5BU; c->primary_text = 0xFFFFFFU;
+            }
+            break;
+
+        default: /* EULVGL_THEME_DEFAULT */
+            c->radius = 8U;
+            if (d) {
+                c->bg = 0x181B22U; c->surface = 0x232833U; c->surface_alt = 0x2B3240U;
+                c->hover = 0x353E50U; c->pressed = 0x1E232DU; c->border = 0x343B4AU;
+                c->text = 0xE6EAF2U; c->muted = 0x9AA4B8U;
+                c->primary = 0x3B82F6U; c->primary_hover = 0x60A5FAU;
+                c->secondary = 0x10B981U; c->primary_text = 0xFFFFFFU;
+            } else {
+                c->bg = 0xF4F6FAU; c->surface = 0xFFFFFFU; c->surface_alt = 0xE8ECF4U;
+                c->hover = 0xDCE3F0U; c->pressed = 0xCFD8E8U; c->border = 0xCBD5E1U;
+                c->text = 0x0F172AU; c->muted = 0x64748BU;
+                c->primary = 0x2563EBU; c->primary_hover = 0x1D4ED8U;
+                c->secondary = 0x059669U; c->primary_text = 0xFFFFFFU;
+            }
+            break;
+    }
+}
+
+static void eulvgl_styles_init(void) {
+    if (g_state.styles_inited) {
+        return;
+    }
+    lv_style_init(&g_state.st_scr);
+    lv_style_init(&g_state.st_btn);
+    lv_style_init(&g_state.st_btn_hover);
+    lv_style_init(&g_state.st_btn_pressed);
+    lv_style_init(&g_state.st_btn_focused);
+    lv_style_init(&g_state.st_btn_disabled);
+    lv_style_init(&g_state.st_input);
+    lv_style_init(&g_state.st_input_focused);
+    lv_style_init(&g_state.st_label);
+    lv_style_init(&g_state.st_bar_bg);
+    lv_style_init(&g_state.st_indicator);
+    lv_style_init(&g_state.st_knob);
+    lv_style_init(&g_state.st_cb_ind);
+    lv_style_init(&g_state.st_cb_checked);
+    lv_style_init(&g_state.st_table_cell);
+    g_state.styles_inited = true;
+}
+
+static void eulvgl_styles_reset(void) {
+    if (!g_state.styles_inited) {
+        return;
+    }
+    lv_style_reset(&g_state.st_scr);
+    lv_style_reset(&g_state.st_btn);
+    lv_style_reset(&g_state.st_btn_hover);
+    lv_style_reset(&g_state.st_btn_pressed);
+    lv_style_reset(&g_state.st_btn_focused);
+    lv_style_reset(&g_state.st_btn_disabled);
+    lv_style_reset(&g_state.st_input);
+    lv_style_reset(&g_state.st_input_focused);
+    lv_style_reset(&g_state.st_label);
+    lv_style_reset(&g_state.st_bar_bg);
+    lv_style_reset(&g_state.st_indicator);
+    lv_style_reset(&g_state.st_knob);
+    lv_style_reset(&g_state.st_cb_ind);
+    lv_style_reset(&g_state.st_cb_checked);
+    lv_style_reset(&g_state.st_table_cell);
+    g_state.styles_inited = false;
+}
+
+static void eulvgl_styles_populate(void) {
+    const eulvgl_theme_cfg_t *c = &g_state.theme_cfg;
+    const lv_font_t *font = pick_font((int)c->font_size);
+    int32_t r = (int32_t)c->radius;
+    int32_t bw = (int32_t)c->border_width;
+    int32_t pad = (int32_t)c->pad;
+
+    eulvgl_styles_init();
+
+    lv_style_set_bg_color(&g_state.st_scr, lv_color_hex(c->bg));
+    lv_style_set_bg_opa(&g_state.st_scr, LV_OPA_COVER);
+    lv_style_set_text_color(&g_state.st_scr, lv_color_hex(c->text));
+    lv_style_set_text_font(&g_state.st_scr, font);
+
+    lv_style_set_text_color(&g_state.st_label, lv_color_hex(c->text));
+
+    lv_style_set_bg_color(&g_state.st_btn, lv_color_hex(c->primary));
+    lv_style_set_bg_opa(&g_state.st_btn, LV_OPA_COVER);
+    lv_style_set_text_color(&g_state.st_btn, lv_color_hex(c->primary_text));
+    lv_style_set_radius(&g_state.st_btn, r);
+    lv_style_set_border_width(&g_state.st_btn, bw);
+    lv_style_set_border_color(&g_state.st_btn, lv_color_hex(c->border));
+    lv_style_set_border_opa(&g_state.st_btn, LV_OPA_30);
+    lv_style_set_pad_hor(&g_state.st_btn, pad + 6);
+    lv_style_set_pad_ver(&g_state.st_btn, pad - 2 > 4 ? pad - 2 : 4);
+    lv_style_set_shadow_width(&g_state.st_btn, 0);
+
+    lv_style_set_bg_color(&g_state.st_btn_hover, lv_color_hex(c->primary_hover));
+    lv_style_set_bg_color(&g_state.st_btn_pressed, lv_color_hex(c->pressed));
+    lv_style_set_text_color(&g_state.st_btn_pressed, lv_color_hex(c->text));
+
+    lv_style_set_outline_width(&g_state.st_btn_focused, 2);
+    lv_style_set_outline_color(&g_state.st_btn_focused, lv_color_hex(c->primary));
+    lv_style_set_outline_pad(&g_state.st_btn_focused, 2);
+    lv_style_set_outline_opa(&g_state.st_btn_focused, LV_OPA_80);
+
+    lv_style_set_bg_color(&g_state.st_btn_disabled, lv_color_hex(c->surface_alt));
+    lv_style_set_text_color(&g_state.st_btn_disabled, lv_color_hex(c->muted));
+
+    lv_style_set_bg_color(&g_state.st_input, lv_color_hex(c->surface));
+    lv_style_set_bg_opa(&g_state.st_input, LV_OPA_COVER);
+    lv_style_set_text_color(&g_state.st_input, lv_color_hex(c->text));
+    lv_style_set_border_width(&g_state.st_input, bw > 0 ? bw : 1);
+    lv_style_set_border_color(&g_state.st_input, lv_color_hex(c->border));
+    lv_style_set_border_opa(&g_state.st_input, LV_OPA_COVER);
+    lv_style_set_radius(&g_state.st_input, r);
+
+    lv_style_set_border_color(&g_state.st_input_focused, lv_color_hex(c->primary));
+    lv_style_set_border_width(&g_state.st_input_focused, bw > 1 ? bw : 2);
+
+    lv_style_set_bg_color(&g_state.st_bar_bg, lv_color_hex(c->surface_alt));
+    lv_style_set_bg_opa(&g_state.st_bar_bg, LV_OPA_COVER);
+    lv_style_set_radius(&g_state.st_bar_bg, r > 4 ? r : 4);
+
+    lv_style_set_bg_color(&g_state.st_indicator, lv_color_hex(c->primary));
+    lv_style_set_bg_opa(&g_state.st_indicator, LV_OPA_COVER);
+    lv_style_set_radius(&g_state.st_indicator, r > 4 ? r : 4);
+
+    lv_style_set_bg_color(&g_state.st_knob, lv_color_hex(c->primary));
+    lv_style_set_border_color(&g_state.st_knob, lv_color_hex(c->surface));
+    lv_style_set_border_width(&g_state.st_knob, 2);
+
+    lv_style_set_bg_color(&g_state.st_cb_ind, lv_color_hex(c->surface));
+    lv_style_set_border_color(&g_state.st_cb_ind, lv_color_hex(c->border));
+    lv_style_set_border_width(&g_state.st_cb_ind, bw > 0 ? bw : 1);
+    lv_style_set_radius(&g_state.st_cb_ind, r > 4 ? 4 : r);
+
+    lv_style_set_bg_color(&g_state.st_cb_checked, lv_color_hex(c->primary));
+    lv_style_set_border_color(&g_state.st_cb_checked, lv_color_hex(c->primary));
+
+    lv_style_set_bg_color(&g_state.st_table_cell, lv_color_hex(c->surface));
+    lv_style_set_text_color(&g_state.st_table_cell, lv_color_hex(c->text));
+    lv_style_set_border_color(&g_state.st_table_cell, lv_color_hex(c->border));
+}
+
+static void eulvgl_theme_apply_cb(lv_theme_t *th, lv_obj_t *obj) {
+    (void)th;
+    if (!obj || !g_state.styles_inited) {
+        return;
+    }
+
+    if (lv_obj_get_parent(obj) == NULL) {
+        lv_obj_add_style(obj, &g_state.st_scr, 0);
+        return;
+    }
+    if (lv_obj_check_type(obj, &lv_button_class)) {
+        lv_obj_add_style(obj, &g_state.st_btn, 0);
+        lv_obj_add_style(obj, &g_state.st_btn_hover, LV_STATE_HOVERED);
+        lv_obj_add_style(obj, &g_state.st_btn_pressed, LV_STATE_PRESSED);
+        lv_obj_add_style(obj, &g_state.st_btn_focused, LV_STATE_FOCUSED);
+        lv_obj_add_style(obj, &g_state.st_btn_disabled, LV_STATE_DISABLED);
+        return;
+    }
+    if (lv_obj_check_type(obj, &lv_textarea_class) || lv_obj_check_type(obj, &lv_dropdown_class)) {
+        lv_obj_add_style(obj, &g_state.st_input, 0);
+        lv_obj_add_style(obj, &g_state.st_input_focused, LV_STATE_FOCUSED);
+        return;
+    }
+    if (lv_obj_check_type(obj, &lv_slider_class)) {
+        lv_obj_add_style(obj, &g_state.st_bar_bg, LV_PART_MAIN);
+        lv_obj_add_style(obj, &g_state.st_indicator, LV_PART_INDICATOR);
+        lv_obj_add_style(obj, &g_state.st_knob, LV_PART_KNOB);
+        return;
+    }
+    if (lv_obj_check_type(obj, &lv_bar_class)) {
+        lv_obj_add_style(obj, &g_state.st_bar_bg, LV_PART_MAIN);
+        lv_obj_add_style(obj, &g_state.st_indicator, LV_PART_INDICATOR);
+        return;
+    }
+    if (lv_obj_check_type(obj, &lv_checkbox_class)) {
+        lv_obj_add_style(obj, &g_state.st_label, LV_PART_MAIN);
+        lv_obj_add_style(obj, &g_state.st_cb_ind, LV_PART_INDICATOR);
+        lv_obj_add_style(obj, &g_state.st_cb_checked, LV_PART_INDICATOR | LV_STATE_CHECKED);
+        return;
+    }
+    if (lv_obj_check_type(obj, &lv_switch_class)) {
+        lv_obj_add_style(obj, &g_state.st_bar_bg, LV_PART_MAIN);
+        lv_obj_add_style(obj, &g_state.st_cb_checked, LV_PART_INDICATOR | LV_STATE_CHECKED);
+        return;
+    }
+    if (lv_obj_check_type(obj, &lv_table_class)) {
+        lv_obj_add_style(obj, &g_state.st_table_cell, LV_PART_ITEMS);
+        lv_obj_add_style(obj, &g_state.st_input, LV_PART_MAIN);
+        return;
+    }
+    if (lv_obj_check_type(obj, &lv_label_class)) {
+        /* Only color top-level labels; buttons inherit primary_text. */
+        lv_obj_t *parent = lv_obj_get_parent(obj);
+        if (!parent || !lv_obj_check_type(parent, &lv_button_class)) {
+            lv_obj_add_style(obj, &g_state.st_label, 0);
+        }
+        return;
+    }
+}
+
+static void eulvgl_reapply_recursive(lv_obj_t *obj) {
+    if (!obj) {
+        return;
+    }
+    /* Remove stale references before re-applying so style slots never duplicate. */
+    lv_obj_remove_style(obj, &g_state.st_scr, LV_PART_ANY | LV_STATE_ANY);
+    lv_obj_remove_style(obj, &g_state.st_btn, LV_PART_ANY | LV_STATE_ANY);
+    lv_obj_remove_style(obj, &g_state.st_btn_hover, LV_PART_ANY | LV_STATE_ANY);
+    lv_obj_remove_style(obj, &g_state.st_btn_pressed, LV_PART_ANY | LV_STATE_ANY);
+    lv_obj_remove_style(obj, &g_state.st_btn_focused, LV_PART_ANY | LV_STATE_ANY);
+    lv_obj_remove_style(obj, &g_state.st_btn_disabled, LV_PART_ANY | LV_STATE_ANY);
+    lv_obj_remove_style(obj, &g_state.st_input, LV_PART_ANY | LV_STATE_ANY);
+    lv_obj_remove_style(obj, &g_state.st_input_focused, LV_PART_ANY | LV_STATE_ANY);
+    lv_obj_remove_style(obj, &g_state.st_label, LV_PART_ANY | LV_STATE_ANY);
+    lv_obj_remove_style(obj, &g_state.st_bar_bg, LV_PART_ANY | LV_STATE_ANY);
+    lv_obj_remove_style(obj, &g_state.st_indicator, LV_PART_ANY | LV_STATE_ANY);
+    lv_obj_remove_style(obj, &g_state.st_knob, LV_PART_ANY | LV_STATE_ANY);
+    lv_obj_remove_style(obj, &g_state.st_cb_ind, LV_PART_ANY | LV_STATE_ANY);
+    lv_obj_remove_style(obj, &g_state.st_cb_checked, LV_PART_ANY | LV_STATE_ANY);
+    lv_obj_remove_style(obj, &g_state.st_table_cell, LV_PART_ANY | LV_STATE_ANY);
+
+    eulvgl_theme_apply_cb(g_state.custom_theme, obj);
+
+    uint32_t cnt = lv_obj_get_child_count(obj);
+    for (uint32_t i = 0; i < cnt; i++) {
+        eulvgl_reapply_recursive(lv_obj_get_child(obj, (int32_t)i));
+    }
+}
+
+static void eulvgl_commit_theme(bool walk_existing) {
+    if (!g_state.lvgl_inited || !g_state.disp) {
+        return;
+    }
+    const eulvgl_theme_cfg_t *c = &g_state.theme_cfg;
+    lv_theme_t *base = lv_theme_default_init(
+        g_state.disp,
+        lv_color_hex(c->primary),
+        lv_color_hex(c->secondary),
+        c->dark != 0,
+        pick_font((int)c->font_size)
+    );
+    if (!g_state.custom_theme) {
+        g_state.custom_theme = lv_theme_create();
+        if (!g_state.custom_theme) {
+            return;
+        }
+    }
+    eulvgl_styles_populate();
+    lv_theme_set_parent(g_state.custom_theme, base);
+    lv_theme_set_apply_cb(g_state.custom_theme, eulvgl_theme_apply_cb);
+    lv_display_set_theme(g_state.disp, g_state.custom_theme);
+
+    if (walk_existing) {
+        lv_obj_t *scr = lv_screen_active();
+        if (scr) {
+            eulvgl_reapply_recursive(scr);
+            lv_obj_report_style_change(NULL);
+            lv_obj_invalidate(scr);
+        }
+    }
+    g_state.dirty = true;
 }
 
 /* ============================================================================
@@ -677,6 +1122,9 @@ EULVGL_API int eulvgl_init(const char *title, int width, int height, int dark_mo
 
     memset(&g_state, 0, sizeof(g_state));
     g_state.next_ev_reg_id = 1;
+    g_state.resize_mode = EULVGL_RESIZE_REALTIME;
+    g_state.main_thread_id = SDL_GetCurrentThreadID();
+    eulvgl_load_preset_cfg(EULVGL_THEME_DEFAULT, dark_mode);
 
     if (!SDL_Init(SDL_INIT_VIDEO)) {
         eulvgl_set_error("SDL_Init(SDL_INIT_VIDEO) failed: %s", SDL_GetError());
@@ -701,6 +1149,10 @@ EULVGL_API int eulvgl_init(const char *title, int width, int height, int dark_mo
     }
 
     SDL_StartTextInput(g_state.window);
+    g_state.window_id = SDL_GetWindowID(g_state.window);
+    if (SDL_AddEventWatch(eulvgl_event_watch, NULL)) {
+        g_state.watch_registered = true;
+    }
 
     /* Renderer may be unavailable under some headless drivers; keep working with fb only. */
     g_state.renderer = SDL_CreateRenderer(g_state.window, NULL);
@@ -730,14 +1182,7 @@ EULVGL_API int eulvgl_init(const char *title, int width, int height, int dark_mo
         LV_DISPLAY_RENDER_MODE_DIRECT
     );
 
-    lv_theme_t *theme = lv_theme_default_init(
-        g_state.disp,
-        lv_palette_main(LV_PALETTE_BLUE),
-        lv_palette_main(LV_PALETTE_TEAL),
-        dark_mode != 0,
-        LV_FONT_DEFAULT
-    );
-    lv_display_set_theme(g_state.disp, theme);
+    eulvgl_commit_theme(true);
 
     g_state.default_group = lv_group_create();
     if (g_state.default_group) {
@@ -844,16 +1289,62 @@ EULVGL_API void eulvgl_set_window_title(const char *title) {
     }
 }
 
+EULVGL_API void eulvgl_set_resize_mode(int mode) {
+    g_state.resize_mode = (mode == EULVGL_RESIZE_DEFERRED)
+        ? EULVGL_RESIZE_DEFERRED
+        : EULVGL_RESIZE_REALTIME;
+}
+
+EULVGL_API int eulvgl_get_resize_mode(void) {
+    return g_state.resize_mode;
+}
+
 EULVGL_API void eulvgl_set_theme(int dark_mode, uint32_t primary_rgb, uint32_t secondary_rgb) {
     if (!g_state.lvgl_inited || !g_state.disp) {
         return;
     }
-    lv_color_t prim = primary_rgb ? lv_color_hex(primary_rgb) : lv_palette_main(LV_PALETTE_BLUE);
-    lv_color_t sec  = secondary_rgb ? lv_color_hex(secondary_rgb) : lv_palette_main(LV_PALETTE_TEAL);
-    lv_theme_t *theme = lv_theme_default_init(g_state.disp, prim, sec, dark_mode != 0, LV_FONT_DEFAULT);
-    lv_display_set_theme(g_state.disp, theme);
-    lv_obj_invalidate(lv_screen_active());
-    g_state.dirty = true;
+    eulvgl_load_preset_cfg(EULVGL_THEME_DEFAULT, dark_mode);
+    if (primary_rgb) {
+        g_state.theme_cfg.primary = primary_rgb;
+        g_state.theme_cfg.primary_hover = primary_rgb;
+    }
+    if (secondary_rgb) {
+        g_state.theme_cfg.secondary = secondary_rgb;
+    }
+    eulvgl_commit_theme(true);
+}
+
+EULVGL_API void eulvgl_theme_set_preset(int preset_id, int dark_mode) {
+    eulvgl_load_preset_cfg(preset_id, dark_mode);
+    eulvgl_commit_theme(true);
+}
+
+EULVGL_API void eulvgl_theme_set_token(int token_id, uint32_t value) {
+    eulvgl_theme_cfg_t *c = &g_state.theme_cfg;
+    switch (token_id) {
+        case EULVGL_THEME_TOK_DARK:          c->dark = value ? 1U : 0U; break;
+        case EULVGL_THEME_TOK_BG:            c->bg = value & 0xFFFFFFU; break;
+        case EULVGL_THEME_TOK_SURFACE:       c->surface = value & 0xFFFFFFU; break;
+        case EULVGL_THEME_TOK_SURFACE_ALT:   c->surface_alt = value & 0xFFFFFFU; break;
+        case EULVGL_THEME_TOK_HOVER:         c->hover = value & 0xFFFFFFU; break;
+        case EULVGL_THEME_TOK_PRESSED:       c->pressed = value & 0xFFFFFFU; break;
+        case EULVGL_THEME_TOK_BORDER:        c->border = value & 0xFFFFFFU; break;
+        case EULVGL_THEME_TOK_TEXT:          c->text = value & 0xFFFFFFU; break;
+        case EULVGL_THEME_TOK_MUTED:         c->muted = value & 0xFFFFFFU; break;
+        case EULVGL_THEME_TOK_PRIMARY:       c->primary = value & 0xFFFFFFU; break;
+        case EULVGL_THEME_TOK_PRIMARY_HOVER: c->primary_hover = value & 0xFFFFFFU; break;
+        case EULVGL_THEME_TOK_SECONDARY:     c->secondary = value & 0xFFFFFFU; break;
+        case EULVGL_THEME_TOK_PRIMARY_TEXT:  c->primary_text = value & 0xFFFFFFU; break;
+        case EULVGL_THEME_TOK_RADIUS:        c->radius = value > 48U ? 48U : value; break;
+        case EULVGL_THEME_TOK_BORDER_WIDTH:  c->border_width = value > 8U ? 8U : value; break;
+        case EULVGL_THEME_TOK_PAD:           c->pad = value > 40U ? 40U : value; break;
+        case EULVGL_THEME_TOK_FONT_SIZE:     c->font_size = value; break;
+        default: break;
+    }
+}
+
+EULVGL_API void eulvgl_theme_apply(void) {
+    eulvgl_commit_theme(true);
 }
 
 EULVGL_API void eulvgl_shutdown(void) {
@@ -863,6 +1354,11 @@ EULVGL_API void eulvgl_shutdown(void) {
     g_wake_event_type = 0;
     WAKE_UNLOCK();
 
+    if (g_state.watch_registered) {
+        SDL_RemoveEventWatch(eulvgl_event_watch, NULL);
+        g_state.watch_registered = false;
+    }
+
     /* Free any remaining event registrations before lv_deinit(). */
     while (g_state.ev_regs) {
         eulvgl_ev_reg_t *next = g_state.ev_regs->next;
@@ -871,6 +1367,14 @@ EULVGL_API void eulvgl_shutdown(void) {
     }
 
     if (g_state.lvgl_inited) {
+        eulvgl_styles_reset();
+        if (g_state.custom_theme) {
+            if (g_state.disp) {
+                lv_display_set_theme(g_state.disp, NULL);
+            }
+            lv_theme_delete(g_state.custom_theme);
+            g_state.custom_theme = NULL;
+        }
         lv_deinit();
         g_state.lvgl_inited = false;
         g_state.disp = NULL;

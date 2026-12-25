@@ -258,8 +258,18 @@ public constant
 	C_PIXEL                   = lv_bind_func("eulvgl_pixel", {C_INT, C_INT}, C_UINT),
 	-- C binding: `void eulvgl_set_window_title(const char *title)` — updates window title bar text.
 	C_SET_WINDOW_TITLE        = lv_bind_proc("eulvgl_set_window_title", {C_POINTER}),
+	-- C binding: `void eulvgl_set_resize_mode(int mode)` — selects deferred (`0`) or realtime (`1`) resize.
+	C_SET_RESIZE_MODE         = lv_bind_proc("eulvgl_set_resize_mode", {C_INT}),
+	-- C binding: `int eulvgl_get_resize_mode(void)` — returns active resize mode (`0` or `1`).
+	C_GET_RESIZE_MODE         = lv_bind_func("eulvgl_get_resize_mode", {}, C_INT),
 	-- C binding: `void eulvgl_set_theme(int dark, uint32_t primary, uint32_t secondary)` — switches theme mode/colors.
 	C_SET_THEME               = lv_bind_proc("eulvgl_set_theme", {C_INT, C_UINT, C_UINT}),
+	-- C binding: `void eulvgl_theme_set_preset(int preset_id, int dark)` — loads and applies a built-in preset theme.
+	C_THEME_SET_PRESET        = lv_bind_proc("eulvgl_theme_set_preset", {C_INT, C_INT}),
+	-- C binding: `void eulvgl_theme_set_token(int token_id, uint32_t value)` — overrides a single theme token.
+	C_THEME_SET_TOKEN         = lv_bind_proc("eulvgl_theme_set_token", {C_INT, C_UINT}),
+	-- C binding: `void eulvgl_theme_apply(void)` — commits staged theme tokens and refreshes active widgets.
+	C_THEME_APPLY             = lv_bind_proc("eulvgl_theme_apply", {}),
 	-- C binding: `void eulvgl_shutdown(void)` — shuts down LVGL and SDL3 safely (idempotent).
 	C_SHUTDOWN                = lv_bind_proc("eulvgl_shutdown", {}),
 

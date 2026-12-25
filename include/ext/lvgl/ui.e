@@ -29,6 +29,7 @@
 
 namespace lvgl_ui
 
+include std/text.e
 include ext/lvgl/widgets.e
 include ext/lvgl/layout.e
 include ext/lvgl/style.e
@@ -136,9 +137,6 @@ public function ui_window(sequence title = "Euphoria App", integer width = 800,
 	end if
 
 	atom scr = lvgl_screen_active()
-	if g_dark_mode then
-		lvgl_bg_color(scr, COLOR_BG_DARK, OPA_COVER)
-	end if
 	lvgl_flex_flow(scr, FLEX_COLUMN)
 	lvgl_flex_align(scr, FLEX_ALIGN_START, FLEX_ALIGN_START, FLEX_ALIGN_START)
 	lvgl_pad_all(scr, 16)
@@ -146,6 +144,105 @@ public function ui_window(sequence title = "Euphoria App", integer width = 800,
 
 	g_win_id = reg_widget(scr, KIND_WINDOW)
 	return g_win_id
+end function
+
+--**
+-- Switch the active theme dynamically using a preset name (or `THEME_*` constant)
+-- and mode (`"dark"` / `"light"` or `1` / `0`).
+--
+-- Parameters:
+-- - `preset`: `"auto"` (Fluent on Windows, Adwaita on Linux), `"default"`, `"fluent"`, `"adwaita"`, `"nord"`, `"dracula"`, or a `THEME_*` integer constant.
+-- - `mode`: `"dark"` / `1` (default) or `"light"` / `0`.
+--
+-- Example:
+-- ```euphoria
+-- ui_set_theme("fluent", "dark")
+-- ui_set_theme("adwaita", "light")
+-- ```
+public procedure ui_set_theme(object preset = "auto", object mode = "dark")
+	integer pid = THEME_DEFAULT
+	if integer(preset) then
+		pid = preset
+	else
+		sequence p = lower(preset)
+		if equal(p, "fluent") or equal(p, "win11") or equal(p, "windows") then
+			pid = THEME_FLUENT
+		elsif equal(p, "adwaita") or equal(p, "gtk") or equal(p, "linux") then
+			pid = THEME_ADWAITA
+		elsif equal(p, "nord") then
+			pid = THEME_NORD
+		elsif equal(p, "dracula") then
+			pid = THEME_DRACULA
+		elsif equal(p, "auto") then
+			pid = THEME_AUTO
+		else
+			pid = THEME_DEFAULT
+		end if
+	end if
+
+	integer dark = 1
+	if integer(mode) then
+		dark = (mode != 0)
+	else
+		sequence m = lower(mode)
+		if equal(m, "light") or equal(m, "0") or equal(m, "false") then
+			dark = 0
+		end if
+	end if
+
+	g_dark_mode = dark
+	lvgl_set_preset_theme(pid, dark)
+end procedure
+
+--**
+-- Load and apply a custom external `.theme` file dynamically.
+--
+-- Parameters:
+-- - `path`: path to a plain-text `.theme` file (`key = value`).
+--
+-- Returns:
+-- `1` on success, `0` if the file could not be read.
+--
+-- Example:
+-- ```euphoria
+-- {} = ui_load_theme("demo/ext/lvgl/themes/cyber_amber.theme")
+-- ```
+public function ui_load_theme(sequence path)
+	return lvgl_load_theme_file(path)
+end function
+
+--**
+-- Choose whether window borders redraw continuously while dragging (`"realtime"`,
+-- default) or only after releasing the mouse (`"deferred"`).
+--
+-- Parameters:
+-- - `mode`: `"realtime"` / `RESIZE_REALTIME` (`1`, default) or `"deferred"` / `RESIZE_DEFERRED` (`0`).
+--
+-- Example:
+-- ```euphoria
+-- ui_set_resize_mode("realtime")
+-- ui_set_resize_mode("deferred")
+-- ```
+public procedure ui_set_resize_mode(object mode)
+	if integer(mode) then
+		lvgl_set_resize_mode(mode)
+	else
+		sequence m = lower(mode)
+		if equal(m, "deferred") or equal(m, "release") or equal(m, "0") then
+			lvgl_set_resize_mode(RESIZE_DEFERRED)
+		else
+			lvgl_set_resize_mode(RESIZE_REALTIME)
+		end if
+	end if
+end procedure
+
+--**
+-- Query the active window resize redraw mode.
+--
+-- Returns:
+-- `RESIZE_REALTIME` (`1`) or `RESIZE_DEFERRED` (`0`).
+public function ui_get_resize_mode()
+	return lvgl_get_resize_mode()
 end function
 
 --**
@@ -209,10 +306,7 @@ public function ui_card(integer parent = 0, integer pad = 14, integer gap = 8)
 	lvgl_pad_all(p, pad)
 	lvgl_pad_gap(p, gap, gap)
 	lvgl_radius(p, 10)
-	if g_dark_mode then
-		lvgl_bg_color(p, COLOR_SURFACE, OPA_COVER)
-		lvgl_border(p, 1, COLOR_BORDER, OPA_COVER)
-	end if
+	lvgl_border(p, 1, COLOR_BORDER, 80)
 	lvgl_obj_set_scrollable(p, 0)
 	return reg_widget(p, KIND_BOX)
 end function
@@ -234,9 +328,6 @@ end function
 public function ui_title(integer parent, sequence text, integer size = 20)
 	atom lbl = lvgl_label_create(parent_handle(parent), text)
 	lvgl_font_size(lbl, size)
-	if g_dark_mode then
-		lvgl_text_color(lbl, COLOR_TEXT)
-	end if
 	return reg_widget(lbl, KIND_LABEL)
 end function
 
@@ -256,8 +347,6 @@ public function ui_label(integer parent, sequence text, integer size = 14, integ
 	lvgl_font_size(lbl, size)
 	if color >= 0 then
 		lvgl_text_color(lbl, color)
-	elsif g_dark_mode then
-		lvgl_text_color(lbl, COLOR_TEXT)
 	end if
 	return reg_widget(lbl, KIND_LABEL)
 end function

@@ -7,9 +7,59 @@
 
 namespace lvgl_style
 
+include std/io.e
+include std/text.e
+include std/get.e
 include ext/lvgl/loader.e
 
 public constant
+	-- Built-in default LVGL-inspired desktop theme.
+	THEME_DEFAULT          = 0,
+	-- Windows 11 Fluent-inspired preset (subtle borders, `#0067C0`/`#60CDFF`).
+	THEME_FLUENT           = 1,
+	-- Linux/GTK Adwaita-inspired preset (rounded 8 px controls, `#3584E4`).
+	THEME_ADWAITA          = 2,
+	-- Arctic slate Nord palette preset.
+	THEME_NORD             = 3,
+	-- Vibrant Dracula dark/light palette preset.
+	THEME_DRACULA          = 4,
+	-- Automatically picks `THEME_FLUENT` on Windows and `THEME_ADWAITA` on Linux.
+	THEME_AUTO             = 5,
+
+	-- Token: dark mode flag (`1` = dark, `0` = light).
+	THEME_TOK_DARK          = 0,
+	-- Token: window background color (`0xRRGGBB`).
+	THEME_TOK_BG            = 1,
+	-- Token: card / input / table surface color (`0xRRGGBB`).
+	THEME_TOK_SURFACE       = 2,
+	-- Token: secondary surface / disabled button / bar track color (`0xRRGGBB`).
+	THEME_TOK_SURFACE_ALT   = 3,
+	-- Token: hover highlight background (`0xRRGGBB`).
+	THEME_TOK_HOVER         = 4,
+	-- Token: pressed control background (`0xRRGGBB`).
+	THEME_TOK_PRESSED       = 5,
+	-- Token: border color (`0xRRGGBB`).
+	THEME_TOK_BORDER        = 6,
+	-- Token: primary foreground text color (`0xRRGGBB`).
+	THEME_TOK_TEXT          = 7,
+	-- Token: muted/secondary text color (`0xRRGGBB`).
+	THEME_TOK_MUTED         = 8,
+	-- Token: primary accent color (`0xRRGGBB`).
+	THEME_TOK_PRIMARY       = 9,
+	-- Token: primary accent hover color (`0xRRGGBB`).
+	THEME_TOK_PRIMARY_HOVER = 10,
+	-- Token: secondary accent color (`0xRRGGBB`).
+	THEME_TOK_SECONDARY     = 11,
+	-- Token: text color drawn on top of primary buttons (`0xRRGGBB`).
+	THEME_TOK_PRIMARY_TEXT  = 12,
+	-- Token: default corner radius in pixels (`0..48`).
+	THEME_TOK_RADIUS        = 13,
+	-- Token: default border width in pixels (`0..8`).
+	THEME_TOK_BORDER_WIDTH  = 14,
+	-- Token: default control padding in pixels (`0..40`).
+	THEME_TOK_PAD           = 15,
+	-- Token: default Montserrat font size (`12`, `14`, `16`, `18`, `20`, or `24`).
+	THEME_TOK_FONT_SIZE     = 16,
 	-- Dark theme window background (`#181B22`).
 	COLOR_BG_DARK   = #181B22,
 	-- Dark theme elevated card surface (`#232833`).
@@ -190,3 +240,178 @@ public procedure lvgl_shadow(atom obj, integer width, integer ofs_x = 0, integer
                              atom rgb = #000000, integer opa = 96)
 	c_proc(C_OBJ_SET_SHADOW, {obj, width, ofs_x, ofs_y, rgb, opa})
 end procedure
+
+-- ============================================================================
+-- Dynamic Desktop Themes (Built-in Presets & External `.theme` Files)
+-- ============================================================================
+
+--**
+-- Switch the active theme to a built-in desktop preset and immediately refresh
+-- all existing widgets on the active screen.
+--
+-- Parameters:
+-- - `preset_id`: one of `THEME_DEFAULT`, `THEME_FLUENT`, `THEME_ADWAITA`, `THEME_NORD`, `THEME_DRACULA`, or `THEME_AUTO`.
+-- - `dark_mode`: `1` for dark variant (default), `0` for light variant.
+--
+-- Example:
+-- ```euphoria
+-- lvgl_set_preset_theme(THEME_AUTO, 1)
+-- ```
+public procedure lvgl_set_preset_theme(integer preset_id, integer dark_mode = 1)
+	c_proc(C_THEME_SET_PRESET, {preset_id, dark_mode})
+end procedure
+
+--**
+-- Stage a single theme token value (`THEME_TOK_*`). Call `lvgl_theme_apply()`
+-- after updating one or more tokens to refresh the UI.
+--
+-- Parameters:
+-- - `token_id`: one of `THEME_TOK_*`.
+-- - `value`: `0xRRGGBB` color integer or numeric metric (px / flag).
+public procedure lvgl_theme_set_token(integer token_id, atom value)
+	c_proc(C_THEME_SET_TOKEN, {token_id, value})
+end procedure
+
+--**
+-- Commit staged theme tokens and dynamically refresh the active screen and all
+-- existing widgets.
+public procedure lvgl_theme_apply()
+	c_proc(C_THEME_APPLY, {})
+end procedure
+
+function parse_theme_value(sequence raw)
+	sequence s = trim(raw)
+	if length(s) = 0 then
+		return {-1, 0}
+	end if
+	sequence lo = lower(s)
+	if equal(lo, "true") or equal(lo, "yes") or equal(lo, "on") or equal(lo, "dark") then
+		return {1, 1}
+	elsif equal(lo, "false") or equal(lo, "no") or equal(lo, "off") or equal(lo, "light") then
+		return {1, 0}
+	end if
+	if s[1] = '#' then
+		s = upper(s[2 .. $])
+		sequence v = value("#" & s)
+		if v[1] = GET_SUCCESS then
+			return {1, floor(v[2])}
+		end if
+	elsif length(s) > 2 and equal(lo[1..2], "0x") then
+		sequence v = value("#" & upper(s[3 .. $]))
+		if v[1] = GET_SUCCESS then
+			return {1, floor(v[2])}
+		end if
+	else
+		sequence v = value(s)
+		if v[1] = GET_SUCCESS then
+			return {1, floor(v[2])}
+		end if
+	end if
+	return {0, 0}
+end function
+
+function theme_key_to_token(sequence key)
+	sequence k = lower(trim(key))
+	if equal(k, "dark") then return THEME_TOK_DARK
+	elsif equal(k, "bg") or equal(k, "background") then return THEME_TOK_BG
+	elsif equal(k, "surface") or equal(k, "card") then return THEME_TOK_SURFACE
+	elsif equal(k, "surface_alt") then return THEME_TOK_SURFACE_ALT
+	elsif equal(k, "hover") then return THEME_TOK_HOVER
+	elsif equal(k, "pressed") then return THEME_TOK_PRESSED
+	elsif equal(k, "border") then return THEME_TOK_BORDER
+	elsif equal(k, "text") then return THEME_TOK_TEXT
+	elsif equal(k, "muted") then return THEME_TOK_MUTED
+	elsif equal(k, "primary") or equal(k, "accent") then return THEME_TOK_PRIMARY
+	elsif equal(k, "primary_hover") then return THEME_TOK_PRIMARY_HOVER
+	elsif equal(k, "secondary") then return THEME_TOK_SECONDARY
+	elsif equal(k, "primary_text") then return THEME_TOK_PRIMARY_TEXT
+	elsif equal(k, "radius") then return THEME_TOK_RADIUS
+	elsif equal(k, "border_width") then return THEME_TOK_BORDER_WIDTH
+	elsif equal(k, "pad") or equal(k, "padding") then return THEME_TOK_PAD
+	elsif equal(k, "font_size") then return THEME_TOK_FONT_SIZE
+	end if
+	return -1
+end function
+
+--**
+-- Load a custom plain-text `.theme` file (`key = value` pairs, `#` comments,
+-- `#RRGGBB` / `0xRRGGBB` hex colors, integer sizes) and apply it dynamically.
+-- Unknown keys and blank/comment lines are safely ignored.
+--
+-- Supported keys: `base` (`default`/`fluent`/`adwaita`/`nord`/`dracula`/`auto`),
+-- `dark`, `bg`, `surface`, `surface_alt`, `hover`, `pressed`, `border`, `text`,
+-- `muted`, `primary`, `primary_hover`, `secondary`, `primary_text`, `radius`,
+-- `border_width`, `pad`, `font_size`.
+--
+-- Parameters:
+-- - `path`: filesystem path to the `.theme` file.
+--
+-- Returns:
+-- `1` if the file was loaded and applied successfully, `0` if it could not be opened.
+--
+-- Example:
+-- ```euphoria
+-- if lvgl_load_theme_file("demo/ext/lvgl/themes/cyber_amber.theme") = 0 then
+--     puts(2, "Failed to load theme file\n")
+-- end if
+-- ```
+public function lvgl_load_theme_file(sequence path)
+	object lines = read_lines(path)
+	if atom(lines) then
+		return 0
+	end if
+	integer base_preset = -1
+	integer dark_val = 1
+	sequence overrides = {}
+
+	for i = 1 to length(lines) do
+		sequence line = trim(lines[i])
+		if length(line) = 0 or line[1] = '#' or line[1] = ';' or line[1] = '[' then
+			continue
+		end if
+		integer eq = find('=', line)
+		if eq <= 1 then
+			continue
+		end if
+		sequence key = lower(trim(line[1 .. eq - 1]))
+		sequence raw_val = trim(line[eq + 1 .. $])
+		-- Strip trailing inline comment (only when preceded by whitespace so `#RRGGBB` stays intact).
+		integer semi = find(';', raw_val)
+		if semi > 0 then
+			raw_val = trim(raw_val[1 .. semi - 1])
+		end if
+		if equal(key, "base") then
+			sequence b = lower(raw_val)
+			if equal(b, "fluent") then base_preset = THEME_FLUENT
+			elsif equal(b, "adwaita") then base_preset = THEME_ADWAITA
+			elsif equal(b, "nord") then base_preset = THEME_NORD
+			elsif equal(b, "dracula") then base_preset = THEME_DRACULA
+			elsif equal(b, "auto") then base_preset = THEME_AUTO
+			else base_preset = THEME_DEFAULT
+			end if
+		else
+			integer tok = theme_key_to_token(key)
+			if tok >= 0 then
+				sequence pv = parse_theme_value(raw_val)
+				if pv[1] = 1 then
+					if tok = THEME_TOK_DARK then
+						dark_val = pv[2]
+					else
+						overrides = append(overrides, {tok, pv[2]})
+					end if
+				end if
+			end if
+		end if
+	end for
+
+	if base_preset >= 0 then
+		lvgl_set_preset_theme(base_preset, dark_val)
+	else
+		lvgl_theme_set_token(THEME_TOK_DARK, dark_val)
+	end if
+	for i = 1 to length(overrides) do
+		lvgl_theme_set_token(overrides[i][1], overrides[i][2])
+	end for
+	lvgl_theme_apply()
+	return 1
+end function

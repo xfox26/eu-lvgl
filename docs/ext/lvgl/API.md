@@ -9,10 +9,10 @@
 | [`lvgl.e`](#lvgle) | **eu-lvgl** — Official GUI extension for **Threaded Euphoria**, built on | entrypoint / re-exports |
 | [`events.e`](#eventse) | **Layer 2 — Events & Thread Bridge API** (`namespace lvgl_events`). | 8 routines, 11 constants |
 | [`layout.e`](#layoute) | **Layer 2 — Layout API** (`namespace lvgl_layout`). | 17 routines, 27 constants |
-| [`style.e`](#stylee) | **Layer 2 — Styling API** (`namespace lvgl_style`). | 13 routines, 11 constants |
-| [`ui.e`](#uie) | **Layer 1 — Simple Declarative UI API** (`namespace lvgl_ui`). | 29 routines, 0 constants |
-| [`widgets.e`](#widgetse) | **Layer 2 — Widgets & Lifecycle API** (`namespace lvgl_widgets`). | 93 routines, 9 constants |
-| [`loader.e`](#loadere) | **Internal / Low-Level FFI Layer** (`namespace eulvgl_loader`). | 7 routines, 133 constants, 1 variable |
+| [`style.e`](#stylee) | **Layer 2 — Styling API** (`namespace lvgl_style`). | 17 routines, 34 constants |
+| [`ui.e`](#uie) | **Layer 1 — Simple Declarative UI API** (`namespace lvgl_ui`). | 33 routines, 0 constants |
+| [`widgets.e`](#widgetse) | **Layer 2 — Widgets & Lifecycle API** (`namespace lvgl_widgets`). | 95 routines, 11 constants |
+| [`loader.e`](#loadere) | **Internal / Low-Level FFI Layer** (`namespace eulvgl_loader`). | 7 routines, 138 constants, 1 variable |
 
 ## `lvgl.e`
 
@@ -543,6 +543,29 @@ dark-theme palette constants.
 
 | Name | Value | Description |
 | :--- | :--- | :--- |
+| `THEME_DEFAULT` | `0` | Built-in default LVGL-inspired desktop theme. |
+| `THEME_FLUENT` | `1` | Windows 11 Fluent-inspired preset (subtle borders, `#0067C0`/`#60CDFF`). |
+| `THEME_ADWAITA` | `2` | Linux/GTK Adwaita-inspired preset (rounded 8 px controls, `#3584E4`). |
+| `THEME_NORD` | `3` | Arctic slate Nord palette preset. |
+| `THEME_DRACULA` | `4` | Vibrant Dracula dark/light palette preset. |
+| `THEME_AUTO` | `5` | Automatically picks `THEME_FLUENT` on Windows and `THEME_ADWAITA` on Linux. |
+| `THEME_TOK_DARK` | `0` | Token: dark mode flag (`1` = dark, `0` = light). |
+| `THEME_TOK_BG` | `1` | Token: window background color (`0xRRGGBB`). |
+| `THEME_TOK_SURFACE` | `2` | Token: card / input / table surface color (`0xRRGGBB`). |
+| `THEME_TOK_SURFACE_ALT` | `3` | Token: secondary surface / disabled button / bar track color (`0xRRGGBB`). |
+| `THEME_TOK_HOVER` | `4` | Token: hover highlight background (`0xRRGGBB`). |
+| `THEME_TOK_PRESSED` | `5` | Token: pressed control background (`0xRRGGBB`). |
+| `THEME_TOK_BORDER` | `6` | Token: border color (`0xRRGGBB`). |
+| `THEME_TOK_TEXT` | `7` | Token: primary foreground text color (`0xRRGGBB`). |
+| `THEME_TOK_MUTED` | `8` | Token: muted/secondary text color (`0xRRGGBB`). |
+| `THEME_TOK_PRIMARY` | `9` | Token: primary accent color (`0xRRGGBB`). |
+| `THEME_TOK_PRIMARY_HOVER` | `10` | Token: primary accent hover color (`0xRRGGBB`). |
+| `THEME_TOK_SECONDARY` | `11` | Token: secondary accent color (`0xRRGGBB`). |
+| `THEME_TOK_PRIMARY_TEXT` | `12` | Token: text color drawn on top of primary buttons (`0xRRGGBB`). |
+| `THEME_TOK_RADIUS` | `13` | Token: default corner radius in pixels (`0..48`). |
+| `THEME_TOK_BORDER_WIDTH` | `14` | Token: default border width in pixels (`0..8`). |
+| `THEME_TOK_PAD` | `15` | Token: default control padding in pixels (`0..40`). |
+| `THEME_TOK_FONT_SIZE` | `16` | Token: default Montserrat font size (`12`, `14`, `16`, `18`, `20`, or `24`). |
 | `COLOR_BG_DARK` | `#181B22` | Dark theme window background (`#181B22`). |
 | `COLOR_SURFACE` | `#232833` | Dark theme elevated card surface (`#232833`). |
 | `COLOR_BORDER` | `#343B4A` | Subtle dark border color (`#343B4A`). |
@@ -737,6 +760,74 @@ Parameters:
 - `rgb`: shadow color (`0xRRGGBB`, default `#000000`).
 - `opa`: shadow opacity `0..255` (default `96`).
 
+#### `lvgl_set_preset_theme`
+
+```euphoria
+public procedure lvgl_set_preset_theme(integer preset_id, integer dark_mode = 1)
+```
+
+Switch the active theme to a built-in desktop preset and immediately refresh
+all existing widgets on the active screen.
+
+Parameters:
+- `preset_id`: one of `THEME_DEFAULT`, `THEME_FLUENT`, `THEME_ADWAITA`, `THEME_NORD`, `THEME_DRACULA`, or `THEME_AUTO`.
+- `dark_mode`: `1` for dark variant (default), `0` for light variant.
+
+Example:
+```euphoria
+lvgl_set_preset_theme(THEME_AUTO, 1)
+```
+
+#### `lvgl_theme_set_token`
+
+```euphoria
+public procedure lvgl_theme_set_token(integer token_id, atom value)
+```
+
+Stage a single theme token value (`THEME_TOK_*`). Call `lvgl_theme_apply()`
+after updating one or more tokens to refresh the UI.
+
+Parameters:
+- `token_id`: one of `THEME_TOK_*`.
+- `value`: `0xRRGGBB` color integer or numeric metric (px / flag).
+
+#### `lvgl_theme_apply`
+
+```euphoria
+public procedure lvgl_theme_apply()
+```
+
+Commit staged theme tokens and dynamically refresh the active screen and all
+existing widgets.
+
+#### `lvgl_load_theme_file`
+
+```euphoria
+public function lvgl_load_theme_file(sequence path)
+```
+
+Load a custom plain-text `.theme` file (`key = value` pairs, `#` comments,
+`#RRGGBB` / `0xRRGGBB` hex colors, integer sizes) and apply it dynamically.
+Unknown keys and blank/comment lines are safely ignored.
+
+Supported keys: `base` (`default`/`fluent`/`adwaita`/`nord`/`dracula`/`auto`),
+`dark`, `bg`, `surface`, `surface_alt`, `hover`, `pressed`, `border`, `text`,
+`muted`, `primary`, `primary_hover`, `secondary`, `primary_text`, `radius`,
+`border_width`, `pad`, `font_size`.
+
+Parameters:
+- `path`: filesystem path to the `.theme` file.
+
+Returns:
+`1` if the file was loaded and applied successfully, `0` if it could not be opened.
+
+Example:
+```euphoria
+if lvgl_load_theme_file("demo/ext/lvgl/themes/cyber_amber.theme") = 0 then
+    puts(2, "Failed to load theme file\n")
+end if
+```
+
 ## `ui.e`
 
 **Layer 1 — Simple Declarative UI API** (`namespace lvgl_ui`).
@@ -791,6 +882,73 @@ Example:
 ```euphoria
 integer win = ui_window("My App", 640, 480)
 ```
+
+#### `ui_set_theme`
+
+```euphoria
+public procedure ui_set_theme(object preset = "auto", object mode = "dark")
+```
+
+Switch the active theme dynamically using a preset name (or `THEME_*` constant)
+and mode (`"dark"` / `"light"` or `1` / `0`).
+
+Parameters:
+- `preset`: `"auto"` (Fluent on Windows, Adwaita on Linux), `"default"`, `"fluent"`, `"adwaita"`, `"nord"`, `"dracula"`, or a `THEME_*` integer constant.
+- `mode`: `"dark"` / `1` (default) or `"light"` / `0`.
+
+Example:
+```euphoria
+ui_set_theme("fluent", "dark")
+ui_set_theme("adwaita", "light")
+```
+
+#### `ui_load_theme`
+
+```euphoria
+public function ui_load_theme(sequence path)
+```
+
+Load and apply a custom external `.theme` file dynamically.
+
+Parameters:
+- `path`: path to a plain-text `.theme` file (`key = value`).
+
+Returns:
+`1` on success, `0` if the file could not be read.
+
+Example:
+```euphoria
+{} = ui_load_theme("demo/ext/lvgl/themes/cyber_amber.theme")
+```
+
+#### `ui_set_resize_mode`
+
+```euphoria
+public procedure ui_set_resize_mode(object mode)
+```
+
+Choose whether window borders redraw continuously while dragging (`"realtime"`,
+default) or only after releasing the mouse (`"deferred"`).
+
+Parameters:
+- `mode`: `"realtime"` / `RESIZE_REALTIME` (`1`, default) or `"deferred"` / `RESIZE_DEFERRED` (`0`).
+
+Example:
+```euphoria
+ui_set_resize_mode("realtime")
+ui_set_resize_mode("deferred")
+```
+
+#### `ui_get_resize_mode`
+
+```euphoria
+public function ui_get_resize_mode()
+```
+
+Query the active window resize redraw mode.
+
+Returns:
+`RESIZE_REALTIME` (`1`) or `RESIZE_DEFERRED` (`0`).
 
 #### `ui_vbox`
 
@@ -1250,6 +1408,8 @@ declarative API with 1-based indices and integer widget IDs, use `ui.e`.
 | `CHART_TYPE_LINE` | `1` | Connected line chart. |
 | `CHART_TYPE_BAR` | `2` | Vertical bar chart. |
 | `CHART_TYPE_SCATTER` | `3` | Scatter plot chart. |
+| `RESIZE_DEFERRED` | `0` | Update window contents only after mouse button release on resize. |
+| `RESIZE_REALTIME` | `1` | Continuously re-render window contents while dragging borders (default). |
 
 ### Routines
 
@@ -1408,6 +1568,29 @@ Update the window title bar text at runtime.
 
 Parameters:
 - `title`: new UTF-8 window title.
+
+#### `lvgl_set_resize_mode`
+
+```euphoria
+public procedure lvgl_set_resize_mode(integer mode)
+```
+
+Choose how the window redraws while the user drags a resize border.
+
+Parameters:
+- `mode`: `RESIZE_REALTIME` (`1`, default — smooth continuous redraw via
+  `SDL_AddEventWatch`) or `RESIZE_DEFERRED` (`0` — redraw only after release).
+
+#### `lvgl_get_resize_mode`
+
+```euphoria
+public function lvgl_get_resize_mode()
+```
+
+Return the active window resize redraw mode.
+
+Returns:
+`RESIZE_REALTIME` (`1`) or `RESIZE_DEFERRED` (`0`).
 
 #### `lvgl_set_theme`
 
@@ -2534,7 +2717,12 @@ symbols in this module directly.
 | `C_WINDOW_HEIGHT` | — | C binding: `int eulvgl_window_height(void)` — returns current framebuffer height in pixels. |
 | `C_PIXEL` | — | C binding: `uint32_t eulvgl_pixel(int x, int y)` — reads raw `XRGB8888` pixel from framebuffer. |
 | `C_SET_WINDOW_TITLE` | — | C binding: `void eulvgl_set_window_title(const char *title)` — updates window title bar text. |
+| `C_SET_RESIZE_MODE` | — | C binding: `void eulvgl_set_resize_mode(int mode)` — selects deferred (`0`) or realtime (`1`) resize. |
+| `C_GET_RESIZE_MODE` | — | C binding: `int eulvgl_get_resize_mode(void)` — returns active resize mode (`0` or `1`). |
 | `C_SET_THEME` | — | C binding: `void eulvgl_set_theme(int dark, uint32_t primary, uint32_t secondary)` — switches theme mode/colors. |
+| `C_THEME_SET_PRESET` | — | C binding: `void eulvgl_theme_set_preset(int preset_id, int dark)` — loads and applies a built-in preset theme. |
+| `C_THEME_SET_TOKEN` | — | C binding: `void eulvgl_theme_set_token(int token_id, uint32_t value)` — overrides a single theme token. |
+| `C_THEME_APPLY` | — | C binding: `void eulvgl_theme_apply(void)` — commits staged theme tokens and refreshes active widgets. |
 | `C_SHUTDOWN` | — | C binding: `void eulvgl_shutdown(void)` — shuts down LVGL and SDL3 safely (idempotent). |
 | `C_SCREEN_ACTIVE` | — | C binding: `uintptr_t eulvgl_screen_active(void)` — returns active screen handle. |
 | `C_SCREEN_CREATE` | — | C binding: `uintptr_t eulvgl_screen_create(void)` — creates a new detached screen object. |

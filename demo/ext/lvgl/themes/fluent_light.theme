@@ -1,0 +1,21 @@
+# Custom external theme example for eu-lvgl (Fluent Light)
+# Windows 11 light style with subtle borders and crisp blue accent.
+
+base = fluent
+dark = false
+bg = #F3F3F3
+surface = #FFFFFF
+surface_alt = #FBFBFB
+hover = #ECECEC
+pressed = #E0E0E0
+border = #D4D4D4
+text = #1A1A1A
+muted = #606060
+primary = #0067C0
+primary_hover = #1975C5
+secondary = #0F7B0F
+primary_text = #FFFFFF
+radius = 6
+border_width = 1
+pad = 10
+font_size = 14

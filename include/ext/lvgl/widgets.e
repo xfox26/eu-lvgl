@@ -32,7 +32,11 @@ public constant
 	-- Vertical bar chart.
 	CHART_TYPE_BAR         = 2,
 	-- Scatter plot chart.
-	CHART_TYPE_SCATTER     = 3
+	CHART_TYPE_SCATTER     = 3,
+	-- Update window contents only after mouse button release on resize.
+	RESIZE_DEFERRED        = 0,
+	-- Continuously re-render window contents while dragging borders (default).
+	RESIZE_REALTIME        = 1
 
 function normalize_options(object opts)
 	if length(opts) = 0 then
@@ -195,6 +199,25 @@ public procedure lvgl_set_window_title(sequence title)
 	c_proc(C_SET_WINDOW_TITLE, {p})
 	free(p)
 end procedure
+
+--**
+-- Choose how the window redraws while the user drags a resize border.
+--
+-- Parameters:
+-- - `mode`: `RESIZE_REALTIME` (`1`, default — smooth continuous redraw via
+--   `SDL_AddEventWatch`) or `RESIZE_DEFERRED` (`0` — redraw only after release).
+public procedure lvgl_set_resize_mode(integer mode)
+	c_proc(C_SET_RESIZE_MODE, {mode})
+end procedure
+
+--**
+-- Return the active window resize redraw mode.
+--
+-- Returns:
+-- `RESIZE_REALTIME` (`1`) or `RESIZE_DEFERRED` (`0`).
+public function lvgl_get_resize_mode()
+	return c_func(C_GET_RESIZE_MODE, {})
+end function
 
 --**
 -- Switch between dark and light themes at runtime with optional RGB accent colors.

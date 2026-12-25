@@ -99,6 +99,43 @@ enum {
     EULVGL_CHART_TYPE_SCATTER  = 3
 };
 
+/* Resize behavior modes */
+enum {
+    EULVGL_RESIZE_DEFERRED = 0,
+    EULVGL_RESIZE_REALTIME = 1
+};
+
+/* Built-in desktop theme presets */
+enum {
+    EULVGL_THEME_DEFAULT   = 0,
+    EULVGL_THEME_FLUENT    = 1,
+    EULVGL_THEME_ADWAITA   = 2,
+    EULVGL_THEME_NORD      = 3,
+    EULVGL_THEME_DRACULA   = 4,
+    EULVGL_THEME_AUTO      = 5
+};
+
+/* Theme customization tokens (for built-in presets or external .theme files) */
+enum {
+    EULVGL_THEME_TOK_DARK          = 0,
+    EULVGL_THEME_TOK_BG            = 1,
+    EULVGL_THEME_TOK_SURFACE       = 2,
+    EULVGL_THEME_TOK_SURFACE_ALT   = 3,
+    EULVGL_THEME_TOK_HOVER         = 4,
+    EULVGL_THEME_TOK_PRESSED       = 5,
+    EULVGL_THEME_TOK_BORDER        = 6,
+    EULVGL_THEME_TOK_TEXT          = 7,
+    EULVGL_THEME_TOK_MUTED         = 8,
+    EULVGL_THEME_TOK_PRIMARY       = 9,
+    EULVGL_THEME_TOK_PRIMARY_HOVER = 10,
+    EULVGL_THEME_TOK_SECONDARY     = 11,
+    EULVGL_THEME_TOK_PRIMARY_TEXT  = 12,
+    EULVGL_THEME_TOK_RADIUS        = 13,
+    EULVGL_THEME_TOK_BORDER_WIDTH  = 14,
+    EULVGL_THEME_TOK_PAD           = 15,
+    EULVGL_THEME_TOK_FONT_SIZE     = 16
+};
+
 /* Flat C callback signature compatible with Euphoria call_back() (use '+' on Win32 x86). */
 typedef void (*eulvgl_event_cb)(uintptr_t obj, int event_code, uintptr_t user_data);
 
@@ -123,9 +160,14 @@ EULVGL_API int  eulvgl_is_running(void);
 EULVGL_API int      eulvgl_window_width(void);
 EULVGL_API int      eulvgl_window_height(void);
 EULVGL_API uint32_t eulvgl_pixel(int x, int y);
-EULVGL_API void eulvgl_set_window_title(const char *title);
-EULVGL_API void eulvgl_set_theme(int dark_mode, uint32_t primary_rgb, uint32_t secondary_rgb);
-EULVGL_API void eulvgl_shutdown(void);
+EULVGL_API void     eulvgl_set_window_title(const char *title);
+EULVGL_API void     eulvgl_set_resize_mode(int mode);
+EULVGL_API int      eulvgl_get_resize_mode(void);
+EULVGL_API void     eulvgl_set_theme(int dark_mode, uint32_t primary_rgb, uint32_t secondary_rgb);
+EULVGL_API void     eulvgl_theme_set_preset(int preset_id, int dark_mode);
+EULVGL_API void     eulvgl_theme_set_token(int token_id, uint32_t value);
+EULVGL_API void     eulvgl_theme_apply(void);
+EULVGL_API void     eulvgl_shutdown(void);
 
 /* ============================================================================
  * Screens, Containers & Generic Object Operations

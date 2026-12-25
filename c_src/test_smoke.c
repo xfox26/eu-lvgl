@@ -152,7 +152,22 @@ int main(void) {
     ok &= check(mb != 0 && eulvgl_msgbox_add_button(mb, "OK") != 0, "msgbox");
     eulvgl_msgbox_close(mb);
 
-    /* Theme switch & focus helpers */
+    /* Theme switch, presets, token override & resize modes */
+    ok &= check(eulvgl_get_resize_mode() == EULVGL_RESIZE_REALTIME, "default resize mode realtime");
+    eulvgl_set_resize_mode(EULVGL_RESIZE_DEFERRED);
+    ok &= check(eulvgl_get_resize_mode() == EULVGL_RESIZE_DEFERRED, "set resize mode deferred");
+    eulvgl_set_resize_mode(EULVGL_RESIZE_REALTIME);
+    ok &= check(eulvgl_get_resize_mode() == EULVGL_RESIZE_REALTIME, "set resize mode realtime");
+
+    eulvgl_theme_set_preset(EULVGL_THEME_FLUENT, 1);
+    eulvgl_theme_set_preset(EULVGL_THEME_ADWAITA, 0);
+    eulvgl_theme_set_preset(EULVGL_THEME_NORD, 1);
+    eulvgl_theme_set_preset(EULVGL_THEME_DRACULA, 1);
+    eulvgl_theme_set_preset(EULVGL_THEME_AUTO, 1);
+    eulvgl_theme_set_token(EULVGL_THEME_TOK_PRIMARY, 0xF59E0BU);
+    eulvgl_theme_set_token(EULVGL_THEME_TOK_RADIUS, 10U);
+    eulvgl_theme_apply();
+
     eulvgl_set_theme(0, 0x3B82F6, 0x10B981);
     eulvgl_set_theme(1, 0x3B82F6, 0x10B981);
     eulvgl_focus_next();

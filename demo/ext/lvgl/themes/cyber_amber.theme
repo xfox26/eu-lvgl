@@ -1,0 +1,21 @@
+# Custom external theme example for eu-lvgl (Cyber Amber)
+# Edit any value and reload with ui_load_theme(".../cyber_amber.theme")
+
+base = nord
+dark = true
+bg = #121216
+surface = #1C1D24
+surface_alt = #262832
+hover = #323442
+pressed = #181920
+border = #3A3D4E
+text = #F3F4F6
+muted = #9CA3AF
+primary = #F59E0B
+primary_hover = #FBBF24
+secondary = #10B981
+primary_text = #111827
+radius = 6
+border_width = 1
+pad = 10
+font_size = 14

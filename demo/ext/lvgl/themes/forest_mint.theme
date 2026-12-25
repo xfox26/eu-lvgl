@@ -1,0 +1,21 @@
+# Custom external theme example for eu-lvgl (Forest Mint)
+# Demonstrates a softer green dark palette with rounded controls.
+
+base = adwaita
+dark = true
+bg = #0F1A16
+surface = #162620
+surface_alt = #1F352C
+hover = #284539
+pressed = #111E19
+border = #2E4D40
+text = #ECFDF5
+muted = #86EFAC
+primary = #10B981
+primary_hover = #34D399
+secondary = #06B6D4
+primary_text = #062118
+radius = 10
+border_width = 1
+pad = 10
+font_size = 14

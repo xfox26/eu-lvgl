@@ -2,6 +2,17 @@
 
 All notable changes to `eu-lvgl` will be documented in this file.
 
+## [Unreleased]
+
+### Added
+- **Built-in OS-inspired themes & external `.theme` files:** reusable LVGL `lv_theme_t` style table (in-place updates, zero leaks on theme switch) with `THEME_DEFAULT`, `THEME_FLUENT`, `THEME_ADWAITA`, `THEME_NORD`, `THEME_DRACULA`, and `THEME_AUTO` (Fluent on Windows, Adwaita on Linux), dark/light variants, 17 customizable `THEME_TOK_*` tokens, and pure-Euphoria `.theme` (`key = value`) loader (`lvgl_load_theme_file()` / `ui_load_theme()`).
+- **Selectable live (realtime) window resizing:** continuous redraw while dragging window borders via `SDL_AddEventWatch()` (`RESIZE_REALTIME` default, switchable to `RESIZE_DEFERRED` via `lvgl_set_resize_mode()` / `ui_set_resize_mode()`, inspectable via `*_get_resize_mode()`).
+- **3 new demos + sample external themes:**
+  - `demo/ext/lvgl/05_themes_and_external_file.ex` + `demo/ext/lvgl/themes/{cyber_amber,forest_mint,fluent_light}.theme`
+  - `demo/ext/lvgl/06_live_resize_modes.ex`
+  - `demo/ext/lvgl/07_widget_gallery.ex` (heavily commented 4-tab copy-paste reference for all widgets and layouts)
+- Regenerated `docs/ext/lvgl/API.md` (177 routines, 221 constants, 1 variable, zero gaps).
+
 ## [0.1.2] - 2026-12-25
 
 ### Fixed

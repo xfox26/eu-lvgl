@@ -2,7 +2,7 @@
 
 All notable changes to `eu-lvgl` will be documented in this file.
 
-## [Unreleased]
+## [0.2.2] - 2026-12-25
 
 ### Fixed
 - **Typing accented / UTF-8 characters (`ç`, `ã`, `õ`, `é`, `í`, `ó`, `漢字`, ...) in text boxes:** LVGL's `lv_textarea_add_char()` expects raw null-terminated UTF-8 bytes packed inside `uint32_t`, not a decoded Unicode scalar value. Updated `SDL_EVENT_TEXT_INPUT` in `c_src/eulvgl.c` to pack 1–4 byte UTF-8 sequences directly in little-endian order (`b0 | (b1 << 8) | ...`).

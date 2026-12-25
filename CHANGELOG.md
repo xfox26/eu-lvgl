@@ -2,7 +2,7 @@
 
 All notable changes to `eu-lvgl` will be documented in this file.
 
-## [Unreleased]
+## [0.2.1] - 2026-12-25
 
 ### Fixed
 - **Unicode / accented / CJK text rendering (Windows & Linux):** enabled LVGL's pure-C99 `TinyTTF` (`stb_truetype`, `LV_TINY_TTF_FILE_SUPPORT=0`, zero external dependencies) and auto-loaded native OS sans-serif (`Segoe UI` / `DejaVu Sans`), CJK fallback (`msyh.ttc` / `msgothic.ttc` / `NotoSansCJK`), and monospace (`Consolas` / `DejaVu Sans Mono`) fonts with fallback to `Montserrat` for icons and `unscii-16` for monospace. Fixed `SDL_EVENT_TEXT_INPUT` to decode multi-byte UTF-8 into Unicode codepoints for interactive text input.

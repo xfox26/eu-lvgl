@@ -10,56 +10,60 @@ permissions:
 
 jobs:
   build-packages:
-    runs-on: ubuntu-latest
+    runs-on: ${{ matrix.runner }}
     strategy:
       fail-fast: false
       matrix:
         include:
           - platform: linux-x64
+            runner: ubuntu-latest
+            mode: linux-native
             os: linux
             compiler: x86_64-linux-gnu-gcc
             strip_tool: x86_64-linux-gnu-strip
-            rc_tool: ""
             system_name: Linux
             processor: x86_64
             lib_file: libeulvgl.so
             deb_arch: amd64
-            apt_pkg: "gcc libc6-dev"
-            ext: tar.gz
-          - platform: linux-x86
-            os: linux
-            compiler: i686-linux-gnu-gcc
-            strip_tool: i686-linux-gnu-strip
-            rc_tool: ""
-            system_name: Linux
-            processor: i686
-            lib_file: libeulvgl.so
-            deb_arch: i386
-            apt_pkg: "gcc-i686-linux-gnu libc6-dev-i386-cross"
             ext: tar.gz
           - platform: linux-arm64
+            runner: ubuntu-24.04-arm
+            mode: linux-native
             os: linux
             compiler: aarch64-linux-gnu-gcc
             strip_tool: aarch64-linux-gnu-strip
-            rc_tool: ""
             system_name: Linux
             processor: aarch64
             lib_file: libeulvgl.so
             deb_arch: arm64
-            apt_pkg: "gcc-aarch64-linux-gnu libc6-dev-arm64-cross"
+            ext: tar.gz
+          - platform: linux-x86
+            runner: ubuntu-latest
+            mode: linux-docker-cross
+            os: linux
+            compiler: i686-linux-gnu-gcc
+            strip_tool: i686-linux-gnu-strip
+            system_name: Linux
+            processor: i686
+            lib_file: libeulvgl.so
+            deb_arch: i386
+            apt_cross_pkg: "gcc-i686-linux-gnu libc6-dev:i386"
             ext: tar.gz
           - platform: linux-arm
+            runner: ubuntu-latest
+            mode: linux-docker-cross
             os: linux
             compiler: arm-linux-gnueabihf-gcc
             strip_tool: arm-linux-gnueabihf-strip
-            rc_tool: ""
             system_name: Linux
             processor: armv7l
             lib_file: libeulvgl.so
             deb_arch: armhf
-            apt_pkg: "gcc-arm-linux-gnueabihf libc6-dev-armhf-cross"
+            apt_cross_pkg: "gcc-arm-linux-gnueabihf libc6-dev:armhf"
             ext: tar.gz
           - platform: windows-x64
+            runner: ubuntu-latest
+            mode: windows-cross
             os: windows
             compiler: x86_64-w64-mingw32-gcc
             strip_tool: x86_64-w64-mingw32-strip
@@ -67,10 +71,11 @@ jobs:
             system_name: Windows
             processor: x86_64
             lib_file: eulvgl.dll
-            deb_arch: ""
             apt_pkg: gcc-mingw-w64-x86-64
             ext: zip
           - platform: windows-x86
+            runner: ubuntu-latest
+            mode: windows-cross
             os: windows
             compiler: i686-w64-mingw32-gcc
             strip_tool: i686-w64-mingw32-strip
@@ -78,90 +83,107 @@ jobs:
             system_name: Windows
             processor: i686
             lib_file: eulvgl.dll
-            deb_arch: ""
             apt_pkg: gcc-mingw-w64-i686
             ext: zip
 
     steps:
       - uses: actions/checkout@v4
 
-      - name: Install toolchain (${{ matrix.platform }})
+      - name: Build native Linux (${{ matrix.platform }}) with full X11/Wayland
+        if: matrix.mode == 'linux-native'
         run: |
+          set -euo pipefail
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends cmake ninja-build zip pkg-config ${{ matrix.apt_pkg }}
+          sudo apt-get install -y --no-install-recommends \
+            cmake ninja-build zip gcc libc6-dev pkg-config \
+            libx11-dev libxext-dev libxrandr-dev libxcursor-dev \
+            libxfixes-dev libxi-dev libxss-dev \
+            libwayland-dev libxkbcommon-dev wayland-protocols libegl-dev
 
-      - name: Install X11/Wayland dev headers (${{ matrix.platform }})
-        if: matrix.os == 'linux'
+          cmake -S c_src -B "build/${{ matrix.platform }}" -G Ninja \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DEULVGL_BUILD_TESTS=OFF 2>&1 | tee /tmp/cmake.log
+
+          echo "=== Verifying X11 & Wayland backends (${{ matrix.platform }}) ==="
+          grep "Video drivers:" /tmp/cmake.log
+          grep -q "Video drivers:.*x11(dynamic)" /tmp/cmake.log
+          grep -q "Video drivers:.*wayland(dynamic)" /tmp/cmake.log
+
+          cmake --build "build/${{ matrix.platform }}" -j2
+          "${{ matrix.strip_tool }}" --strip-unneeded "build/${{ matrix.platform }}/${{ matrix.lib_file }}"
+          ls -lh "build/${{ matrix.platform }}/${{ matrix.lib_file }}"
+
+      - name: Build cross Linux (${{ matrix.platform }}) in clean debian:bookworm with X11/Wayland
+        if: matrix.mode == 'linux-docker-cross'
         run: |
+          set -euo pipefail
+          mkdir -p "build/${{ matrix.platform }}"
+          TRIPLET="${{ matrix.compiler }}"
+          TRIPLET="${TRIPLET%-gcc}"
           ARCH="${{ matrix.deb_arch }}"
-          if [ "$ARCH" = "amd64" ]; then
-            sudo apt-get install -y --no-install-recommends \
-              libx11-dev libxext-dev libxrandr-dev libxcursor-dev \
-              libxfixes-dev libxi-dev libxss-dev \
-              libwayland-dev libxkbcommon-dev wayland-protocols libegl-dev
-          else
-            # Enable multiarch apt sources for cross X11/Wayland headers (SDL3 dlopens at runtime).
-            CODENAME=$(. /etc/os-release && echo "$VERSION_CODENAME")
-            if [ "$ARCH" = "i386" ]; then
-              URI="http://archive.ubuntu.com/ubuntu/"
-            else
-              URI="http://ports.ubuntu.com/ubuntu-ports/"
-            fi
-            sudo dpkg --add-architecture "$ARCH"
-            # Pin existing sources to amd64 so apt doesn't hit 404 on mismatched mirror.
-            if [ -f /etc/apt/sources.list.d/ubuntu.sources ]; then
-              sudo sed -i '/^Types: deb$/a Architectures: amd64' /etc/apt/sources.list.d/ubuntu.sources
-            fi
-            cat <<EOF | sudo tee "/etc/apt/sources.list.d/cross-${ARCH}.sources" >/dev/null
-          Types: deb
-          URIs: ${URI}
-          Suites: ${CODENAME} ${CODENAME}-updates ${CODENAME}-security
-          Components: main universe
-          Architectures: ${ARCH}
-          Signed-By: /usr/share/keyrings/ubuntu-archive-keyring.gpg
-          EOF
-            sudo apt-get update
-            sudo apt-get install -y --no-install-recommends \
-              "libx11-dev:${ARCH}" "libxext-dev:${ARCH}" "libxrandr-dev:${ARCH}" \
-              "libxcursor-dev:${ARCH}" "libxfixes-dev:${ARCH}" "libxi-dev:${ARCH}" \
-              "libxss-dev:${ARCH}" "libwayland-dev:${ARCH}" "libxkbcommon-dev:${ARCH}" \
-              wayland-protocols "libegl-dev:${ARCH}" || echo "MULTIARCH_FALLBACK=1" >> "$GITHUB_ENV"
-          fi
-
-      - name: Build eu-lvgl (${{ matrix.platform }})
-        run: |
           EXTRA_FLAGS=""
           if [ "${{ matrix.platform }}" = "linux-x86" ]; then
             EXTRA_FLAGS="-DCMAKE_C_FLAGS=-m32 -DCMAKE_SHARED_LINKER_FLAGS=-m32"
           fi
-          if [ -n "${{ matrix.rc_tool }}" ]; then
-            EXTRA_FLAGS="$EXTRA_FLAGS -DCMAKE_RC_COMPILER=${{ matrix.rc_tool }}"
-          fi
-          if [ "${{ matrix.os }}" = "linux" ]; then
-            if [ "${MULTIARCH_FALLBACK:-0}" = "1" ]; then
-              EXTRA_FLAGS="$EXTRA_FLAGS -DEULVGL_HEADLESS_ONLY=ON"
-            elif [ "${{ matrix.deb_arch }}" != "amd64" ]; then
-              TRIPLET="${{ matrix.compiler }}"
-              TRIPLET="${TRIPLET%-gcc}"
-              EXTRA_FLAGS="$EXTRA_FLAGS -DCMAKE_PREFIX_PATH=/usr:/usr/${TRIPLET} -DCMAKE_LIBRARY_PATH=/usr/lib/${TRIPLET}"
-              export PKG_CONFIG_PATH="/usr/lib/${TRIPLET}/pkgconfig:/usr/share/pkgconfig"
-              export PKG_CONFIG_LIBDIR="/usr/lib/${TRIPLET}/pkgconfig:/usr/share/pkgconfig"
-            fi
-          fi
+
+          docker run --rm \
+            -v "$PWD:/work" \
+            -w /work \
+            debian:bookworm \
+            bash -euo pipefail -c "
+              export DEBIAN_FRONTEND=noninteractive
+              dpkg --add-architecture ${ARCH}
+              apt-get update
+              apt-get install -y --no-install-recommends \
+                ca-certificates cmake ninja-build pkg-config \
+                wayland-protocols ${TRIPLET:+${{ matrix.apt_cross_pkg }}} \
+                libx11-dev:${ARCH} libxext-dev:${ARCH} libxrandr-dev:${ARCH} \
+                libxcursor-dev:${ARCH} libxfixes-dev:${ARCH} libxi-dev:${ARCH} \
+                libxss-dev:${ARCH} libwayland-dev:${ARCH} libxkbcommon-dev:${ARCH} \
+                libegl-dev:${ARCH}
+
+              export PKG_CONFIG_PATH=/usr/lib/${TRIPLET}/pkgconfig:/usr/share/pkgconfig
+              export PKG_CONFIG_LIBDIR=/usr/lib/${TRIPLET}/pkgconfig:/usr/share/pkgconfig
+
+              cmake -S c_src -B build/${{ matrix.platform }} -G Ninja \
+                -DCMAKE_BUILD_TYPE=Release \
+                -DCMAKE_SYSTEM_NAME=${{ matrix.system_name }} \
+                -DCMAKE_SYSTEM_PROCESSOR=${{ matrix.processor }} \
+                -DCMAKE_C_COMPILER=${{ matrix.compiler }} \
+                -DCMAKE_PREFIX_PATH=/usr:/usr/${TRIPLET} \
+                -DCMAKE_LIBRARY_PATH=/usr/lib/${TRIPLET} \
+                -DEULVGL_BUILD_TESTS=OFF \
+                ${EXTRA_FLAGS} 2>&1 | tee /tmp/cmake.log
+
+              echo '=== Verifying X11 & Wayland backends (${{ matrix.platform }}) ==='
+              grep 'Video drivers:' /tmp/cmake.log
+              grep -q 'Video drivers:.*x11(dynamic)' /tmp/cmake.log
+              grep -q 'Video drivers:.*wayland(dynamic)' /tmp/cmake.log
+
+              cmake --build build/${{ matrix.platform }} -j2
+              ${{ matrix.strip_tool }} --strip-unneeded build/${{ matrix.platform }}/${{ matrix.lib_file }}
+              ls -lh build/${{ matrix.platform }}/${{ matrix.lib_file }}
+              readelf -d build/${{ matrix.platform }}/${{ matrix.lib_file }} | grep NEEDED
+            "
+
+      - name: Build Windows (${{ matrix.platform }}) with MinGW (pure C99)
+        if: matrix.mode == 'windows-cross'
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends cmake ninja-build zip ${{ matrix.apt_pkg }}
+
           cmake -S c_src -B "build/${{ matrix.platform }}" -G Ninja \
             -DCMAKE_BUILD_TYPE=Release \
             -DCMAKE_SYSTEM_NAME="${{ matrix.system_name }}" \
             -DCMAKE_SYSTEM_PROCESSOR="${{ matrix.processor }}" \
             -DCMAKE_C_COMPILER="${{ matrix.compiler }}" \
-            -DEULVGL_BUILD_TESTS=OFF \
-            $EXTRA_FLAGS
+            -DCMAKE_RC_COMPILER="${{ matrix.rc_tool }}" \
+            -DEULVGL_BUILD_TESTS=OFF
           cmake --build "build/${{ matrix.platform }}" -j2
           "${{ matrix.strip_tool }}" --strip-unneeded "build/${{ matrix.platform }}/${{ matrix.lib_file }}"
           ls -lh "build/${{ matrix.platform }}/${{ matrix.lib_file }}"
 
-      - name: Verify Windows DLL has no libgcc/libwinpthread/libstdc++ dependency
-        if: matrix.os == 'windows'
-        run: |
           OBJDUMP="${{ matrix.compiler }}"
           OBJDUMP="${OBJDUMP%-gcc}-objdump"
           echo "=== DLL imports (${{ matrix.platform }}) ==="

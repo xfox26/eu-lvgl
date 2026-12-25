@@ -2,6 +2,12 @@
 
 All notable changes to `eu-lvgl` will be documented in this file.
 
+## [0.1.1] - 2026-12-25
+
+### Fixed
+- Enabled full **X11 + Wayland** dynamic desktop drivers on **all 4 Linux targets** (`linux-x64`, `linux-arm64` via native `ubuntu-24.04-arm` runner, `linux-x86` and `linux-arm` via clean `debian:bookworm` multiarch cross containers).
+- Added strict release assertions requiring `x11(dynamic)` and `wayland(dynamic)` on all Linux builds (removed silent `MULTIARCH_FALLBACK`).
+
 ## [0.1.0] - 2026-12-24
 
 ### Added

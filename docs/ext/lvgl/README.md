@@ -16,7 +16,7 @@ Modern, lightweight, portable, and multithreading-ready GUI extension for **Thre
 | :--- | :--- | :--- | :--- |
 | **Layer 1 (Simple)** | `ui.e` (re-exported by `lvgl.e`) | Rapid apps, low learning curve | Integer widget IDs (`1, 2, ...`), dark-theme defaults, 1-based dropdowns/tabs, zero `call_back()`, polymorphic `ui_set_*`/`ui_get_*` |
 | **Layer 2 (Full)** | `widgets.e`, `layout.e`, `style.e`, `events.e` | Complex dashboards, custom layouts | Every widget (Table, Chart, List, TabView, MsgBox, Spinner, Arc), Flexbox/Grid from Euphoria sequences, RGB styling, polled queue or raw C callbacks |
-| **Internal FFI** | `loader.e` | Maintainers / low-level bindings | Zero-config shared library discovery, cross-arch `EU_C_HANDLE`, Win32 x86 `'+'` `cdecl` prefix, 137 `C_*` shim bindings |
+| **Internal FFI** | `loader.e` | Maintainers / low-level bindings | Zero-config shared library discovery, cross-arch `EU_C_HANDLE`, Win32 x86 `'+'` `cdecl` prefix, 144 `C_*` shim bindings |
 
 ## Quick Start (Layer 1)
 

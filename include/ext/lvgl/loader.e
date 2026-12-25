@@ -345,6 +345,21 @@ public constant
 	-- C binding: `void eulvgl_textarea_set_accepted_chars(uintptr_t ta, const char *chars)` — filters allowed chars.
 	C_TEXTAREA_SET_ACCEPTED   = lv_bind_proc("eulvgl_textarea_set_accepted_chars", {EU_C_HANDLE, C_POINTER}),
 
+	-- C binding: `uintptr_t eulvgl_code_editor_create(uintptr_t parent, const char *text)` — creates line-numbered code editor.
+	C_CODE_ED_CREATE          = lv_bind_func("eulvgl_code_editor_create", {EU_C_HANDLE, C_POINTER}, EU_C_HANDLE),
+	-- C binding: `void eulvgl_code_editor_set_text(uintptr_t ed, const char *text)` — sets code editor text.
+	C_CODE_ED_SET_TEXT        = lv_bind_proc("eulvgl_code_editor_set_text", {EU_C_HANDLE, C_POINTER}),
+	-- C binding: `const char *eulvgl_code_editor_get_text(uintptr_t ed)` — gets code editor text.
+	C_CODE_ED_GET_TEXT        = lv_bind_func("eulvgl_code_editor_get_text", {EU_C_HANDLE}, C_POINTER),
+	-- C binding: `void eulvgl_code_editor_set_readonly(uintptr_t ed, int ro)` — toggles read-only mode.
+	C_CODE_ED_SET_READONLY    = lv_bind_proc("eulvgl_code_editor_set_readonly", {EU_C_HANDLE, C_INT}),
+	-- C binding: `int eulvgl_code_editor_get_line_count(uintptr_t ed)` — returns total line count.
+	C_CODE_ED_GET_LINES       = lv_bind_func("eulvgl_code_editor_get_line_count", {EU_C_HANDLE}, C_INT),
+	-- C binding: `void eulvgl_code_editor_set_font_size(uintptr_t ed, int px)` — sets monospace font size.
+	C_CODE_ED_SET_FONT_SIZE   = lv_bind_proc("eulvgl_code_editor_set_font_size", {EU_C_HANDLE, C_INT}),
+	-- C binding: `uintptr_t eulvgl_code_editor_get_textarea(uintptr_t ed)` — returns internal textarea handle.
+	C_CODE_ED_GET_TEXTAREA    = lv_bind_func("eulvgl_code_editor_get_textarea", {EU_C_HANDLE}, EU_C_HANDLE),
+
 	-- C binding: `uintptr_t eulvgl_checkbox_create(uintptr_t parent, const char *text)` — creates a checkbox.
 	C_CHECKBOX_CREATE         = lv_bind_func("eulvgl_checkbox_create", {EU_C_HANDLE, C_POINTER}, EU_C_HANDLE),
 	-- C binding: `void eulvgl_checkbox_set_text(uintptr_t cb, const char *text)` — sets checkbox label.

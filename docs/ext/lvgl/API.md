@@ -10,9 +10,9 @@
 | [`events.e`](#eventse) | **Layer 2 — Events & Thread Bridge API** (`namespace lvgl_events`). | 8 routines, 11 constants |
 | [`layout.e`](#layoute) | **Layer 2 — Layout API** (`namespace lvgl_layout`). | 17 routines, 27 constants |
 | [`style.e`](#stylee) | **Layer 2 — Styling API** (`namespace lvgl_style`). | 17 routines, 34 constants |
-| [`ui.e`](#uie) | **Layer 1 — Simple Declarative UI API** (`namespace lvgl_ui`). | 33 routines, 0 constants |
-| [`widgets.e`](#widgetse) | **Layer 2 — Widgets & Lifecycle API** (`namespace lvgl_widgets`). | 95 routines, 11 constants |
-| [`loader.e`](#loadere) | **Internal / Low-Level FFI Layer** (`namespace eulvgl_loader`). | 7 routines, 138 constants, 1 variable |
+| [`ui.e`](#uie) | **Layer 1 — Simple Declarative UI API** (`namespace lvgl_ui`). | 34 routines, 0 constants |
+| [`widgets.e`](#widgetse) | **Layer 2 — Widgets & Lifecycle API** (`namespace lvgl_widgets`). | 102 routines, 11 constants |
+| [`loader.e`](#loadere) | **Internal / Low-Level FFI Layer** (`namespace eulvgl_loader`). | 7 routines, 145 constants, 1 variable |
 
 ## `lvgl.e`
 
@@ -1057,6 +1057,24 @@ Parameters:
 - `id`: widget ID.
 - `rid`: `routine_id()` of `procedure handler(integer id)`.
 
+#### `ui_code_editor`
+
+```euphoria
+public function ui_code_editor(integer parent = 0, sequence text = "", integer readonly = 0, integer height = 240, integer on_change_rid = -1)
+```
+
+Create a multi-line monospace code editor with synchronized line numbers.
+
+Parameters:
+- `parent`: parent container ID (`0` = main window).
+- `text`: initial UTF-8 code content (default `""`).
+- `readonly`: `1` for read-only viewing, `0` for editing (default `0`).
+- `height`: editor height in pixels (default `240`).
+- `on_change_rid`: optional `routine_id()` of `procedure handler(integer id)` (default `-1`).
+
+Returns:
+Code editor widget ID (`>= 1`).
+
 #### `ui_button`
 
 ```euphoria
@@ -2040,6 +2058,110 @@ Parameters:
 - `ta`: TextArea handle.
 - `chars`: string listing all allowed characters (`""` allows all).
 
+#### `lvgl_code_editor_create`
+
+```euphoria
+public function lvgl_code_editor_create(atom parent = 0, sequence text = "")
+```
+
+Create a multi-line monospace code editor with a synchronized line-number
+gutter. Uses a native OS monospace TrueType font when available (falling
+back to `unscii-16` / UI font) and automatically follows dynamic themes.
+
+Parameters:
+- `parent`: parent container handle (`0` = active screen).
+- `text`: initial UTF-8 code content (default `""`).
+
+Returns:
+Code editor handle, or `0` on failure.
+
+Example:
+```euphoria
+atom ed = lvgl_code_editor_create(scr, "puts(1, \"Hello\\n\")")
+lvgl_set_size(ed, lvgl_pct(100), 260)
+```
+
+#### `lvgl_code_editor_set_text`
+
+```euphoria
+public procedure lvgl_code_editor_set_text(atom ed, sequence text)
+```
+
+Replace the code editor's UTF-8 content and refresh its line-number gutter.
+
+Parameters:
+- `ed`: code editor handle.
+- `text`: new UTF-8 text.
+
+#### `lvgl_code_editor_get_text`
+
+```euphoria
+public function lvgl_code_editor_get_text(atom ed)
+```
+
+Read the current UTF-8 text inside a code editor.
+
+Parameters:
+- `ed`: code editor handle.
+
+Returns:
+UTF-8 text string (`""` if invalid).
+
+#### `lvgl_code_editor_set_readonly`
+
+```euphoria
+public procedure lvgl_code_editor_set_readonly(atom ed, integer readonly)
+```
+
+Toggle read-only mode on a code editor (keeps mouse scrolling active while
+blocking edits and hiding the cursor).
+
+Parameters:
+- `ed`: code editor handle.
+- `readonly`: `1` for read-only viewing, `0` for editing.
+
+#### `lvgl_code_editor_get_line_count`
+
+```euphoria
+public function lvgl_code_editor_get_line_count(atom ed)
+```
+
+Return the current number of lines in the code editor.
+
+Parameters:
+- `ed`: code editor handle.
+
+Returns:
+Line count (`>= 1` for a valid editor, `0` if invalid).
+
+#### `lvgl_code_editor_set_font_size`
+
+```euphoria
+public procedure lvgl_code_editor_set_font_size(atom ed, integer px)
+```
+
+Change the monospace font size used in both the code editor and its
+line-number gutter.
+
+Parameters:
+- `ed`: code editor handle.
+- `px`: desired font size in pixels (mapped to `12`, `14`, `16`, `18`, `20`, or `24`).
+
+#### `lvgl_code_editor_get_textarea`
+
+```euphoria
+public function lvgl_code_editor_get_textarea(atom ed)
+```
+
+Return the internal `lv_textarea` handle inside a code editor (useful for
+binding `EVENT_VALUE_CHANGED` or adding to a custom focus group).
+
+Parameters:
+- `ed`: code editor handle.
+
+Returns:
+Internal TextArea handle, or `0` if invalid.
+
 #### `lvgl_checkbox_create`
 
 ```euphoria
@@ -2758,6 +2880,13 @@ symbols in this module directly.
 | `C_TEXTAREA_SET_PASSWORD` | — | C binding: `void eulvgl_textarea_set_password_mode(uintptr_t ta, int on)` — toggles masked password mode. |
 | `C_TEXTAREA_SET_MAX_LENGTH` | — | C binding: `void eulvgl_textarea_set_max_length(uintptr_t ta, uint32_t max_len)` — sets max character limit. |
 | `C_TEXTAREA_SET_ACCEPTED` | — | C binding: `void eulvgl_textarea_set_accepted_chars(uintptr_t ta, const char *chars)` — filters allowed chars. |
+| `C_CODE_ED_CREATE` | — | C binding: `uintptr_t eulvgl_code_editor_create(uintptr_t parent, const char *text)` — creates line-numbered code editor. |
+| `C_CODE_ED_SET_TEXT` | — | C binding: `void eulvgl_code_editor_set_text(uintptr_t ed, const char *text)` — sets code editor text. |
+| `C_CODE_ED_GET_TEXT` | — | C binding: `const char *eulvgl_code_editor_get_text(uintptr_t ed)` — gets code editor text. |
+| `C_CODE_ED_SET_READONLY` | — | C binding: `void eulvgl_code_editor_set_readonly(uintptr_t ed, int ro)` — toggles read-only mode. |
+| `C_CODE_ED_GET_LINES` | — | C binding: `int eulvgl_code_editor_get_line_count(uintptr_t ed)` — returns total line count. |
+| `C_CODE_ED_SET_FONT_SIZE` | — | C binding: `void eulvgl_code_editor_set_font_size(uintptr_t ed, int px)` — sets monospace font size. |
+| `C_CODE_ED_GET_TEXTAREA` | — | C binding: `uintptr_t eulvgl_code_editor_get_textarea(uintptr_t ed)` — returns internal textarea handle. |
 | `C_CHECKBOX_CREATE` | — | C binding: `uintptr_t eulvgl_checkbox_create(uintptr_t parent, const char *text)` — creates a checkbox. |
 | `C_CHECKBOX_SET_TEXT` | — | C binding: `void eulvgl_checkbox_set_text(uintptr_t cb, const char *text)` — sets checkbox label. |
 | `C_CHECKBOX_IS_CHECKED` | — | C binding: `int eulvgl_checkbox_is_checked(uintptr_t cb)` — queries checkbox state. |

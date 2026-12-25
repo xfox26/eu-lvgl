@@ -7,6 +7,7 @@
 -- Headless CI: SDL_VIDEODRIVER=dummy EULVGL_DEMO_FRAMES=8 eui demo/ext/lvgl/05_themes_and_external_file.ex
 
 include std/get.e
+include std/filesys.e
 include ext/lvgl/lvgl.e
 
 function demo_max_frames()
@@ -35,24 +36,35 @@ procedure apply_selected_preset(integer id)
 	ui_set_text(g_lbl_active, sprintf("Active theme: %s (%s)", {preset, mode}))
 end procedure
 
-procedure load_external_helper(sequence path, sequence name)
-	if ui_load_theme(path) then
-		ui_set_text(g_lbl_active, "Loaded external file: " & name)
+procedure load_external_helper(sequence rel_path)
+	integer ok = ui_load_theme(rel_path)
+	if not ok then
+		-- Fallback when launched from outside demo/ext/lvgl/ (e.g. repo root / CI).
+		sequence cmds = command_line()
+		if length(cmds) >= 2 then
+			sequence script_dir = dirname(cmds[2])
+			if length(script_dir) > 0 then
+				ok = ui_load_theme(script_dir & SLASH & rel_path)
+			end if
+		end if
+	end if
+	if ok then
+		ui_set_text(g_lbl_active, "Loaded external file: " & rel_path)
 	else
-		ui_set_text(g_lbl_active, "ERROR: could not open " & path)
+		ui_set_text(g_lbl_active, "ERROR: could not open " & rel_path)
 	end if
 end procedure
 
 procedure on_load_amber(integer id)
-	load_external_helper("demo/ext/lvgl/themes/cyber_amber.theme", "cyber_amber.theme")
+	load_external_helper("themes/cyber_amber.theme")
 end procedure
 
 procedure on_load_mint(integer id)
-	load_external_helper("demo/ext/lvgl/themes/forest_mint.theme", "forest_mint.theme")
+	load_external_helper("themes/forest_mint.theme")
 end procedure
 
 procedure on_load_fluent_light(integer id)
-	load_external_helper("demo/ext/lvgl/themes/fluent_light.theme", "fluent_light.theme")
+	load_external_helper("themes/fluent_light.theme")
 end procedure
 
 integer win = ui_window("eu-lvgl Theme Switcher", 720, 460)

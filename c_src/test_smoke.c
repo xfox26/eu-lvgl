@@ -80,6 +80,21 @@ int main(void) {
     eulvgl_textarea_set_password_mode(ta, 1);
     eulvgl_textarea_set_max_length(ta, 64);
 
+    /* Code Editor (line-numbered monospace text box) */
+    uintptr_t ced = eulvgl_code_editor_create(col, "line 1\nline 2\nline 3");
+    ok &= check(ced != 0, "code_editor create");
+    ok &= check(eulvgl_code_editor_get_line_count(ced) == 3, "code_editor initial lines");
+    ok &= check(eulvgl_code_editor_get_textarea(ced) != 0, "code_editor textarea");
+    eulvgl_code_editor_set_text(ced, "a\nb\nc\nd\ne");
+    ok &= check(eulvgl_code_editor_get_line_count(ced) == 5, "code_editor updated lines");
+    ok &= check(strcmp(eulvgl_code_editor_get_text(ced), "a\nb\nc\nd\ne") == 0, "code_editor get_text");
+    eulvgl_code_editor_set_readonly(ced, 1);
+    eulvgl_code_editor_set_readonly(ced, 0);
+    eulvgl_code_editor_set_font_size(ced, 16);
+
+    /* Auto version macro should not be hardcoded 0.1.0-dev */
+    ok &= check(strcmp(eulvgl_version(), "0.1.0-dev") != 0, "version derived from git/cmake");
+
     /* Checkbox & Switch */
     uintptr_t cb = eulvgl_checkbox_create(col, "Enable option");
     eulvgl_checkbox_set_checked(cb, 1);

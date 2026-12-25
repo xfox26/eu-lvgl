@@ -33,7 +33,9 @@ constant
 	TAG_CHECKBOX     = 5,
 	TAG_SWITCH       = 6,
 	TAG_ARC          = 7,
-	TAG_THEME_TOGGLE = 8
+	TAG_THEME_TOGGLE = 8,
+	TAG_CODE_ED      = 9,
+	TAG_CODE_RO      = 10
 
 -- Handles shared with our event handler
 atom g_lbl_status = 0
@@ -43,6 +45,9 @@ atom g_arc = 0
 atom g_dd = 0
 atom g_cb = 0
 atom g_sw = 0
+atom g_code_ed = 0
+atom g_cb_ro = 0
+atom g_lbl_lines = 0
 integer g_clicks = 0
 integer g_dark = 1
 
@@ -84,6 +89,15 @@ procedure on_gallery_event(atom obj, integer code, atom tag)
 	elsif tag = TAG_THEME_TOGGLE and code = EVENT_CLICKED then
 		g_dark = not g_dark
 		lvgl_set_preset_theme(THEME_AUTO, g_dark)
+
+	elsif tag = TAG_CODE_ED and code = EVENT_VALUE_CHANGED then
+		integer lines = lvgl_code_editor_get_line_count(g_code_ed)
+		lvgl_label_set_text(g_lbl_lines, sprintf("Lines: %d", {lines}))
+
+	elsif tag = TAG_CODE_RO and code = EVENT_VALUE_CHANGED then
+		integer ro = lvgl_checkbox_is_checked(g_cb_ro)
+		lvgl_code_editor_set_readonly(g_code_ed, ro)
+		lvgl_label_set_text(g_lbl_status, sprintf("Status: Code Editor read-only = %d", {ro}))
 	end if
 end procedure
 
@@ -132,6 +146,7 @@ atom tab_basic   = lvgl_tabview_add_tab(tv, "1. Basics & Text")
 atom tab_numeric = lvgl_tabview_add_tab(tv, "2. Numeric & Choice")
 atom tab_data    = lvgl_tabview_add_tab(tv, "3. Data & Dialogs")
 atom tab_layout  = lvgl_tabview_add_tab(tv, "4. Layouts")
+atom tab_code    = lvgl_tabview_add_tab(tv, "5. Code Editor")
 
 -- ============================================================================
 -- TAB 1: Labels, Buttons, TextAreas, Checkboxes, Switches
@@ -347,6 +362,46 @@ for c = 1 to 3 do
 	lvgl_center(lbl)
 	lvgl_grid_cell(cell, c - 1, 1, 1, 1, GRID_ALIGN_STRETCH, GRID_ALIGN_STRETCH)
 end for
+
+-- ============================================================================
+-- TAB 5: Line-Numbered Code Editor (view or edit code with monospace font)
+-- ============================================================================
+lvgl_flex_flow(tab_code, FLEX_COLUMN)
+lvgl_pad_all(tab_code, 10)
+lvgl_pad_gap(tab_code, 8, 8)
+
+atom code_hdr = lvgl_panel_create(tab_code)
+lvgl_set_size(code_hdr, lvgl_pct(100), lvgl_content())
+lvgl_flex_flow(code_hdr, FLEX_ROW)
+lvgl_flex_align(code_hdr, FLEX_ALIGN_SPACE_BETWEEN, FLEX_ALIGN_CENTER, FLEX_ALIGN_CENTER)
+lvgl_obj_set_scrollable(code_hdr, 0)
+
+g_cb_ro = lvgl_checkbox_create(code_hdr, "Read-only")
+{} = lvgl_bind_event(g_cb_ro, EVENT_VALUE_CHANGED, TAG_CODE_RO)
+
+constant SAMPLE_CODE =
+	"-- Threaded Euphoria sample (UTF-8: ação, é, 漢字)\n" &
+	"include ext/lvgl/lvgl.e\n" &
+	"\n" &
+	"integer count = 0\n" &
+	"integer lbl_status = 0\n" &
+	"\n" &
+	"procedure on_click(integer id)\n" &
+	"    count += 1\n" &
+	"    ui_set_text(lbl_status, sprintf(\"Clicks: %d\", {count}))\n" &
+	"end procedure\n" &
+	"\n" &
+	"integer win = ui_window(\"Hello\", 420, 240)\n" &
+	"lbl_status = ui_label(win, \"Ready!\")\n" &
+	"{} = ui_button(win, \"Click me\", routine_id(\"on_click\"))\n" &
+	"ui_run()\n"
+
+g_code_ed = lvgl_code_editor_create(tab_code, SAMPLE_CODE)
+lvgl_set_size(g_code_ed, lvgl_pct(100), lvgl_pct(84))
+lvgl_group_add(lvgl_code_editor_get_textarea(g_code_ed))
+{} = lvgl_bind_event(lvgl_code_editor_get_textarea(g_code_ed), EVENT_VALUE_CHANGED, TAG_CODE_ED)
+
+g_lbl_lines = lvgl_label_create(code_hdr, sprintf("Lines: %d", {lvgl_code_editor_get_line_count(g_code_ed)}))
 
 -- Run main event loop & clean up
 lvgl_run_loop(0, -1, 16, routine_id("on_gallery_event"), demo_max_frames())

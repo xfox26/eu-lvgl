@@ -22,7 +22,11 @@
   #include <pthread.h>
 #endif
 
-#define EULVGL_VERSION_STR  "0.1.0-dev"
+#ifndef EULVGL_VERSION_STR
+#define EULVGL_VERSION_STR  "0.0.0-dev"
+#endif
+#define EULVGL_FONT_SLOT_CNT 6
+#define EULVGL_MAX_FONT_BYTES (64U * 1024U * 1024U)
 #define EULVGL_ERR_BUF_SIZE 256
 #define EULVGL_STR_BUF_SIZE 1024
 #define EULVGL_KEY_Q_SIZE   64
@@ -216,6 +220,17 @@ typedef struct {
     uint32_t font_size;
 } eulvgl_theme_cfg_t;
 
+typedef struct eulvgl_code_ed {
+    lv_obj_t              *root;
+    lv_obj_t              *gutter;
+    lv_obj_t              *gutter_lbl;
+    lv_obj_t              *ta;
+    int                    line_count;
+    int                    font_size;
+    int                    readonly;
+    struct eulvgl_code_ed *next;
+} eulvgl_code_ed_t;
+
 typedef struct {
     SDL_Window         *window;
     SDL_Renderer       *renderer;
@@ -259,6 +274,19 @@ typedef struct {
     lv_style_t          st_cb_ind;
     lv_style_t          st_cb_checked;
     lv_style_t          st_table_cell;
+
+    /* Native OS Unicode / CJK / Monospace TinyTTF fonts (shared byte buffers). */
+    uint8_t            *font_ui_buf;
+    size_t              font_ui_size;
+    uint8_t            *font_cjk_buf;
+    size_t              font_cjk_size;
+    uint8_t            *font_mono_buf;
+    size_t              font_mono_size;
+    lv_font_t          *font_ui[EULVGL_FONT_SLOT_CNT];
+    lv_font_t          *font_cjk[EULVGL_FONT_SLOT_CNT];
+    lv_font_t          *font_mono[EULVGL_FONT_SLOT_CNT];
+
+    eulvgl_code_ed_t   *code_eds;
 
     eulvgl_key_ev_t     key_q[EULVGL_KEY_Q_SIZE];
     int                 key_q_head;
@@ -350,13 +378,242 @@ static lv_align_t map_align(int a) {
     }
 }
 
+static const int k_font_sizes[EULVGL_FONT_SLOT_CNT] = {12, 14, 16, 18, 20, 24};
+
+static int font_slot_for_px(int px) {
+    if (px <= 12) return 0;
+    if (px <= 14) return 1;
+    if (px <= 16) return 2;
+    if (px <= 18) return 3;
+    if (px <= 20) return 4;
+    return 5;
+}
+
+static const lv_font_t *montserrat_for_slot(int slot) {
+    switch (slot) {
+        case 0:  return &lv_font_montserrat_12;
+        case 1:  return &lv_font_montserrat_14;
+        case 2:  return &lv_font_montserrat_16;
+        case 3:  return &lv_font_montserrat_18;
+        case 4:  return &lv_font_montserrat_20;
+        default: return &lv_font_montserrat_24;
+    }
+}
+
+static uint8_t *load_file_capped(const char *path, size_t *out_size, size_t max_bytes) {
+    if (!path || path[0] == '\0' || !out_size) {
+        return NULL;
+    }
+    *out_size = 0;
+    FILE *fp = fopen(path, "rb");
+    if (!fp) {
+        return NULL;
+    }
+    if (fseek(fp, 0, SEEK_END) != 0) {
+        fclose(fp);
+        return NULL;
+    }
+    long len = ftell(fp);
+    if (len <= 0 || (size_t)len > max_bytes) {
+        fclose(fp);
+        return NULL;
+    }
+    if (fseek(fp, 0, SEEK_SET) != 0) {
+        fclose(fp);
+        return NULL;
+    }
+    uint8_t *buf = (uint8_t *)malloc((size_t)len);
+    if (!buf) {
+        fclose(fp);
+        return NULL;
+    }
+    size_t got = fread(buf, 1, (size_t)len, fp);
+    fclose(fp);
+    if (got != (size_t)len) {
+        free(buf);
+        return NULL;
+    }
+    *out_size = got;
+    return buf;
+}
+
+static uint8_t *load_first_font_file(const char *env_name,
+                                     const char *const *candidates,
+                                     size_t count,
+                                     size_t *out_size) {
+    if (env_name) {
+        const char *env = getenv(env_name);
+        if (env && env[0] != '\0') {
+            uint8_t *b = load_file_capped(env, out_size, EULVGL_MAX_FONT_BYTES);
+            if (b) {
+                return b;
+            }
+        }
+    }
+#if defined(_WIN32)
+    char win_dir[MAX_PATH];
+    UINT n = GetWindowsDirectoryA(win_dir, MAX_PATH);
+    if (n > 0 && n < MAX_PATH - 40) {
+        for (size_t i = 0; i < count; i++) {
+            char full[MAX_PATH];
+            int w = snprintf(full, sizeof(full), "%s\\Fonts\\%s", win_dir, candidates[i]);
+            if (w > 0 && (size_t)w < sizeof(full)) {
+                uint8_t *b = load_file_capped(full, out_size, EULVGL_MAX_FONT_BYTES);
+                if (b) {
+                    return b;
+                }
+            }
+        }
+    }
+#else
+    for (size_t i = 0; i < count; i++) {
+        uint8_t *b = load_file_capped(candidates[i], out_size, EULVGL_MAX_FONT_BYTES);
+        if (b) {
+            return b;
+        }
+    }
+#endif
+    return NULL;
+}
+
+static void eulvgl_fonts_init(void) {
+#if LV_USE_TINY_TTF
+#if defined(_WIN32)
+    static const char *const k_ui_candidates[] = {
+        "segoeui.ttf", "arial.ttf", "calibri.ttf", "tahoma.ttf", "verdana.ttf"
+    };
+    static const char *const k_cjk_candidates[] = {
+        "msyh.ttc", "msgothic.ttc", "meiryo.ttc", "malgun.ttf", "simhei.ttf", "simsun.ttc"
+    };
+    static const char *const k_mono_candidates[] = {
+        "consola.ttf", "lucon.ttf", "cour.ttf"
+    };
+#else
+    static const char *const k_ui_candidates[] = {
+        "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
+        "/usr/share/fonts/truetype/liberation/LiberationSans-Regular.ttf",
+        "/usr/share/fonts/truetype/noto/NotoSans-Regular.ttf",
+        "/usr/share/fonts/truetype/ubuntu/Ubuntu-R.ttf",
+        "/usr/share/fonts/TTF/DejaVuSans.ttf",
+        "/usr/share/fonts/dejavu/DejaVuSans.ttf"
+    };
+    static const char *const k_cjk_candidates[] = {
+        "/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc",
+        "/usr/share/fonts/truetype/noto/NotoSansCJK-Regular.ttc",
+        "/usr/share/fonts/truetype/droid/DroidSansFallbackFull.ttf",
+        "/usr/share/fonts/truetype/wqy/wqy-zenhei.ttc"
+    };
+    static const char *const k_mono_candidates[] = {
+        "/usr/share/fonts/truetype/dejavu/DejaVuSansMono.ttf",
+        "/usr/share/fonts/truetype/liberation/LiberationMono-Regular.ttf",
+        "/usr/share/fonts/truetype/noto/NotoSansMono-Regular.ttf",
+        "/usr/share/fonts/TTF/DejaVuSansMono.ttf",
+        "/usr/share/fonts/dejavu/DejaVuSansMono.ttf"
+    };
+#endif
+
+    g_state.font_ui_buf = load_first_font_file(
+        "EULVGL_FONT_PATH", k_ui_candidates,
+        sizeof(k_ui_candidates) / sizeof(k_ui_candidates[0]),
+        &g_state.font_ui_size
+    );
+    g_state.font_cjk_buf = load_first_font_file(
+        "EULVGL_CJK_FONT_PATH", k_cjk_candidates,
+        sizeof(k_cjk_candidates) / sizeof(k_cjk_candidates[0]),
+        &g_state.font_cjk_size
+    );
+    g_state.font_mono_buf = load_first_font_file(
+        "EULVGL_MONO_FONT_PATH", k_mono_candidates,
+        sizeof(k_mono_candidates) / sizeof(k_mono_candidates[0]),
+        &g_state.font_mono_size
+    );
+
+    for (int i = 0; i < EULVGL_FONT_SLOT_CNT; i++) {
+        const lv_font_t *mont = montserrat_for_slot(i);
+        const lv_font_t *fb = mont;
+
+        if (g_state.font_cjk_buf) {
+            lv_font_t *fc = lv_tiny_ttf_create_data(
+                g_state.font_cjk_buf, g_state.font_cjk_size, k_font_sizes[i]
+            );
+            if (fc) {
+                fc->fallback = mont;
+                g_state.font_cjk[i] = fc;
+                fb = fc;
+            }
+        }
+        if (g_state.font_ui_buf) {
+            lv_font_t *fu = lv_tiny_ttf_create_data(
+                g_state.font_ui_buf, g_state.font_ui_size, k_font_sizes[i]
+            );
+            if (fu) {
+                fu->fallback = fb;
+                g_state.font_ui[i] = fu;
+            }
+        }
+        if (g_state.font_mono_buf) {
+            lv_font_t *fm = lv_tiny_ttf_create_data(
+                g_state.font_mono_buf, g_state.font_mono_size, k_font_sizes[i]
+            );
+            if (fm) {
+                fm->fallback = fb;
+                g_state.font_mono[i] = fm;
+            }
+        }
+    }
+#endif
+}
+
+static void eulvgl_fonts_destroy_lvgl(void) {
+#if LV_USE_TINY_TTF
+    for (int i = 0; i < EULVGL_FONT_SLOT_CNT; i++) {
+        if (g_state.font_ui[i]) {
+            lv_tiny_ttf_destroy(g_state.font_ui[i]);
+            g_state.font_ui[i] = NULL;
+        }
+        if (g_state.font_cjk[i]) {
+            lv_tiny_ttf_destroy(g_state.font_cjk[i]);
+            g_state.font_cjk[i] = NULL;
+        }
+        if (g_state.font_mono[i]) {
+            lv_tiny_ttf_destroy(g_state.font_mono[i]);
+            g_state.font_mono[i] = NULL;
+        }
+    }
+#endif
+}
+
+static void eulvgl_fonts_free_buffers(void) {
+    free(g_state.font_ui_buf);
+    g_state.font_ui_buf = NULL;
+    g_state.font_ui_size = 0;
+    free(g_state.font_cjk_buf);
+    g_state.font_cjk_buf = NULL;
+    g_state.font_cjk_size = 0;
+    free(g_state.font_mono_buf);
+    g_state.font_mono_buf = NULL;
+    g_state.font_mono_size = 0;
+}
+
 static const lv_font_t *pick_font(int px) {
-    if (px <= 12) return &lv_font_montserrat_12;
-    if (px <= 14) return &lv_font_montserrat_14;
-    if (px <= 16) return &lv_font_montserrat_16;
-    if (px <= 18) return &lv_font_montserrat_18;
-    if (px <= 20) return &lv_font_montserrat_20;
-    return &lv_font_montserrat_24;
+    int slot = font_slot_for_px(px);
+    if (g_state.font_ui[slot]) {
+        return g_state.font_ui[slot];
+    }
+    return montserrat_for_slot(slot);
+}
+
+static const lv_font_t *pick_mono_font(int px) {
+    int slot = font_slot_for_px(px);
+    if (g_state.font_mono[slot]) {
+        return g_state.font_mono[slot];
+    }
+#if defined(LV_FONT_UNSCII_16) && LV_FONT_UNSCII_16
+    if (px <= 16) {
+        return &lv_font_unscii_16;
+    }
+#endif
+    return pick_font(px);
 }
 
 static lv_obj_t *resolve_parent(uintptr_t parent) {
@@ -645,12 +902,31 @@ static void eulvgl_handle_event(const SDL_Event *ev) {
             if (ev->text.text) {
                 const unsigned char *p = (const unsigned char *)ev->text.text;
                 while (*p) {
-                    uint32_t cp = *p++;
-                    if (cp >= 0x80U) {
-                        /* Forward UTF-8 byte sequence directly for single-char TextArea input. */
-                        key_q_push(cp, true);
-                        key_q_push(cp, false);
-                    } else if (cp >= 0x20U && cp <= 0x7EU) {
+                    uint32_t cp = 0;
+                    unsigned char b0 = p[0];
+                    if (b0 < 0x80U) {
+                        cp = b0;
+                        p += 1;
+                    } else if ((b0 & 0xE0U) == 0xC0U && (p[1] & 0xC0U) == 0x80U) {
+                        cp = ((uint32_t)(b0 & 0x1FU) << 6) | (uint32_t)(p[1] & 0x3FU);
+                        p += 2;
+                    } else if ((b0 & 0xF0U) == 0xE0U && (p[1] & 0xC0U) == 0x80U && (p[2] & 0xC0U) == 0x80U) {
+                        cp = ((uint32_t)(b0 & 0x0FU) << 12)
+                           | ((uint32_t)(p[1] & 0x3FU) << 6)
+                           | (uint32_t)(p[2] & 0x3FU);
+                        p += 3;
+                    } else if ((b0 & 0xF8U) == 0xF0U && (p[1] & 0xC0U) == 0x80U
+                               && (p[2] & 0xC0U) == 0x80U && (p[3] & 0xC0U) == 0x80U) {
+                        cp = ((uint32_t)(b0 & 0x07U) << 18)
+                           | ((uint32_t)(p[1] & 0x3FU) << 12)
+                           | ((uint32_t)(p[2] & 0x3FU) << 6)
+                           | (uint32_t)(p[3] & 0x3FU);
+                        p += 4;
+                    } else {
+                        p += 1;
+                        continue;
+                    }
+                    if (cp >= 0x20U && cp != 0x7FU) {
                         key_q_push(cp, true);
                         key_q_push(cp, false);
                     }
@@ -1048,6 +1324,8 @@ static void eulvgl_reapply_recursive(lv_obj_t *obj) {
     }
 }
 
+static void eulvgl_code_ed_apply_theme(eulvgl_code_ed_t *ed);
+
 static void eulvgl_commit_theme(bool walk_existing) {
     if (!g_state.lvgl_inited || !g_state.disp) {
         return;
@@ -1075,6 +1353,9 @@ static void eulvgl_commit_theme(bool walk_existing) {
         lv_obj_t *scr = lv_screen_active();
         if (scr) {
             eulvgl_reapply_recursive(scr);
+            for (eulvgl_code_ed_t *ed = g_state.code_eds; ed; ed = ed->next) {
+                eulvgl_code_ed_apply_theme(ed);
+            }
             lv_obj_report_style_change(NULL);
             lv_obj_invalidate(scr);
         }
@@ -1164,6 +1445,7 @@ EULVGL_API int eulvgl_init(const char *title, int width, int height, int dark_mo
     lv_init();
     g_state.lvgl_inited = true;
     lv_tick_set_cb(eulvgl_tick_get);
+    eulvgl_fonts_init();
 
     g_state.disp = lv_display_create(width, height);
     if (!g_state.disp) {
@@ -1367,6 +1649,10 @@ EULVGL_API void eulvgl_shutdown(void) {
     }
 
     if (g_state.lvgl_inited) {
+        lv_obj_t *scr = lv_screen_active();
+        if (scr) {
+            lv_obj_clean(scr);
+        }
         eulvgl_styles_reset();
         if (g_state.custom_theme) {
             if (g_state.disp) {
@@ -1375,12 +1661,15 @@ EULVGL_API void eulvgl_shutdown(void) {
             lv_theme_delete(g_state.custom_theme);
             g_state.custom_theme = NULL;
         }
+        eulvgl_fonts_destroy_lvgl();
         lv_deinit();
+        eulvgl_fonts_free_buffers();
         g_state.lvgl_inited = false;
         g_state.disp = NULL;
         g_state.mouse_indev = NULL;
         g_state.keypad_indev = NULL;
         g_state.default_group = NULL;
+        g_state.code_eds = NULL;
     }
     if (g_state.texture) {
         SDL_DestroyTexture(g_state.texture);
@@ -1682,6 +1971,258 @@ EULVGL_API void eulvgl_textarea_set_accepted_chars(uintptr_t ta, const char *cha
     if (ta && chars) {
         lv_textarea_set_accepted_chars((lv_obj_t *)ta, chars);
     }
+}
+
+/* Code Editor (line-numbered monospace text box) */
+static eulvgl_code_ed_t *eulvgl_find_code_ed(uintptr_t obj) {
+    if (!obj) {
+        return NULL;
+    }
+    lv_obj_t *p = (lv_obj_t *)obj;
+    for (eulvgl_code_ed_t *ed = g_state.code_eds; ed; ed = ed->next) {
+        if (ed->root == p || ed->ta == p) {
+            return ed;
+        }
+    }
+    return NULL;
+}
+
+static int count_text_lines(const char *s) {
+    if (!s || s[0] == '\0') {
+        return 1;
+    }
+    int lines = 1;
+    for (const char *p = s; *p; p++) {
+        if (*p == '\n') {
+            lines++;
+        }
+    }
+    return lines;
+}
+
+static void eulvgl_code_ed_apply_theme(eulvgl_code_ed_t *ed) {
+    if (!ed || !ed->root || !ed->gutter || !ed->gutter_lbl || !ed->ta) {
+        return;
+    }
+    const eulvgl_theme_cfg_t *c = &g_state.theme_cfg;
+    const lv_font_t *mono = pick_mono_font(ed->font_size);
+
+    lv_obj_set_style_bg_color(ed->root, lv_color_hex(c->surface), 0);
+    lv_obj_set_style_bg_opa(ed->root, LV_OPA_COVER, 0);
+    lv_obj_set_style_border_color(ed->root, lv_color_hex(c->border), 0);
+    lv_obj_set_style_border_width(ed->root, c->border_width > 0 ? (int32_t)c->border_width : 1, 0);
+    lv_obj_set_style_radius(ed->root, (int32_t)c->radius, 0);
+
+    lv_obj_set_style_bg_color(ed->gutter, lv_color_hex(c->surface_alt), 0);
+    lv_obj_set_style_bg_opa(ed->gutter, LV_OPA_COVER, 0);
+    lv_obj_set_style_border_color(ed->gutter, lv_color_hex(c->border), 0);
+    lv_obj_set_style_border_width(ed->gutter, 1, 0);
+    lv_obj_set_style_border_side(ed->gutter, LV_BORDER_SIDE_RIGHT, 0);
+    lv_obj_set_style_radius(ed->gutter, 0, 0);
+
+    lv_obj_set_style_text_font(ed->gutter_lbl, mono, 0);
+    lv_obj_set_style_text_color(ed->gutter_lbl, lv_color_hex(c->muted), 0);
+    lv_obj_set_style_text_line_space(ed->gutter_lbl, 2, 0);
+
+    lv_obj_set_style_bg_color(ed->ta, lv_color_hex(c->surface), 0);
+    lv_obj_set_style_bg_opa(ed->ta, LV_OPA_COVER, 0);
+    lv_obj_set_style_border_width(ed->ta, 0, 0);
+    lv_obj_set_style_radius(ed->ta, 0, 0);
+    lv_obj_set_style_text_font(ed->ta, mono, 0);
+    lv_obj_set_style_text_color(ed->ta, lv_color_hex(c->text), 0);
+    lv_obj_set_style_text_line_space(ed->ta, 2, 0);
+
+    lv_obj_t *ta_lbl = lv_textarea_get_label(ed->ta);
+    if (ta_lbl) {
+        lv_obj_set_style_text_font(ta_lbl, mono, 0);
+        lv_obj_set_style_text_color(ta_lbl, lv_color_hex(c->text), 0);
+        lv_obj_set_style_text_line_space(ta_lbl, 2, 0);
+    }
+}
+
+static void eulvgl_code_ed_sync(eulvgl_code_ed_t *ed) {
+    if (!ed || !ed->ta || !ed->gutter || !ed->gutter_lbl) {
+        return;
+    }
+    const char *txt = lv_textarea_get_text(ed->ta);
+    int lines = count_text_lines(txt);
+    if (lines != ed->line_count) {
+        ed->line_count = lines;
+        int digits = 1;
+        for (int tmp = lines; tmp >= 10; tmp /= 10) {
+            digits++;
+        }
+        int col_w = (digits < 3 ? 3 : digits) * (ed->font_size * 6 / 10 + 2) + 14;
+        lv_obj_set_width(ed->gutter, col_w);
+
+        size_t cap = (size_t)lines * ((size_t)digits + 1U) + 1U;
+        char *buf = (char *)malloc(cap);
+        if (buf) {
+            size_t pos = 0;
+            for (int i = 1; i <= lines; i++) {
+                int w = snprintf(buf + pos, cap - pos, (i < lines) ? "%d\n" : "%d", i);
+                if (w > 0 && (size_t)w < cap - pos) {
+                    pos += (size_t)w;
+                }
+            }
+            buf[pos] = '\0';
+            lv_label_set_text(ed->gutter_lbl, buf);
+            free(buf);
+        }
+    }
+    int32_t sy = lv_obj_get_scroll_y(ed->ta);
+    lv_obj_set_y(ed->gutter_lbl, -sy);
+}
+
+static void eulvgl_code_ed_ta_event_cb(lv_event_t *e) {
+    eulvgl_code_ed_t *ed = (eulvgl_code_ed_t *)lv_event_get_user_data(e);
+    if (!ed) {
+        return;
+    }
+    lv_event_code_t code = lv_event_get_code(e);
+    if (code == LV_EVENT_VALUE_CHANGED || code == LV_EVENT_SCROLL || code == LV_EVENT_SIZE_CHANGED) {
+        eulvgl_code_ed_sync(ed);
+    }
+}
+
+static void eulvgl_code_ed_delete_cb(lv_event_t *e) {
+    eulvgl_code_ed_t *ed = (eulvgl_code_ed_t *)lv_event_get_user_data(e);
+    if (!ed) {
+        return;
+    }
+    eulvgl_code_ed_t **pp = &g_state.code_eds;
+    while (*pp) {
+        if (*pp == ed) {
+            *pp = ed->next;
+            break;
+        }
+        pp = &(*pp)->next;
+    }
+    free(ed);
+}
+
+EULVGL_API uintptr_t eulvgl_code_editor_create(uintptr_t parent, const char *initial_text) {
+    if (!g_state.lvgl_inited) {
+        return 0;
+    }
+    eulvgl_code_ed_t *ed = (eulvgl_code_ed_t *)calloc(1, sizeof(eulvgl_code_ed_t));
+    if (!ed) {
+        return 0;
+    }
+    ed->font_size = 14;
+    ed->line_count = 0;
+
+    lv_obj_t *root = lv_obj_create(resolve_parent(parent));
+    if (!root) {
+        free(ed);
+        return 0;
+    }
+    lv_obj_set_layout(root, LV_LAYOUT_FLEX);
+    lv_obj_set_flex_flow(root, LV_FLEX_FLOW_ROW);
+    lv_obj_set_flex_align(root, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_START);
+    lv_obj_set_style_pad_all(root, 0, 0);
+    lv_obj_set_style_pad_gap(root, 0, 0);
+    lv_obj_set_scrollable(root, false);
+    lv_obj_set_size(root, LV_PCT(100), 200);
+
+    lv_obj_t *gutter = lv_obj_create(root);
+    lv_obj_set_size(gutter, 46, LV_PCT(100));
+    lv_obj_set_style_pad_ver(gutter, 8, 0);
+    lv_obj_set_style_pad_hor(gutter, 6, 0);
+    lv_obj_set_scrollable(gutter, false);
+    lv_obj_set_clickable(gutter, false);
+
+    lv_obj_t *gutter_lbl = lv_label_create(gutter);
+    lv_obj_set_width(gutter_lbl, LV_PCT(100));
+    lv_obj_set_style_text_align(gutter_lbl, LV_TEXT_ALIGN_RIGHT, 0);
+    lv_obj_set_pos(gutter_lbl, 0, 0);
+    lv_label_set_text(gutter_lbl, "1");
+
+    lv_obj_t *ta = lv_textarea_create(root);
+    lv_textarea_set_one_line(ta, false);
+    lv_obj_set_height(ta, LV_PCT(100));
+    lv_obj_set_flex_grow(ta, 1);
+    lv_obj_set_style_pad_ver(ta, 8, 0);
+    lv_obj_set_style_pad_hor(ta, 10, 0);
+    if (initial_text) {
+        lv_textarea_set_text(ta, initial_text);
+    }
+
+    ed->root = root;
+    ed->gutter = gutter;
+    ed->gutter_lbl = gutter_lbl;
+    ed->ta = ta;
+    ed->next = g_state.code_eds;
+    g_state.code_eds = ed;
+
+    lv_obj_add_event_cb(ta, eulvgl_code_ed_ta_event_cb, LV_EVENT_ALL, ed);
+    lv_obj_add_event_cb(root, eulvgl_code_ed_delete_cb, LV_EVENT_DELETE, ed);
+
+    eulvgl_code_ed_apply_theme(ed);
+    eulvgl_code_ed_sync(ed);
+    return (uintptr_t)root;
+}
+
+EULVGL_API void eulvgl_code_editor_set_text(uintptr_t ed_h, const char *text) {
+    eulvgl_code_ed_t *ed = eulvgl_find_code_ed(ed_h);
+    if (ed && ed->ta && text) {
+        lv_textarea_set_text(ed->ta, text);
+        eulvgl_code_ed_sync(ed);
+    }
+}
+
+EULVGL_API const char *eulvgl_code_editor_get_text(uintptr_t ed_h) {
+    eulvgl_code_ed_t *ed = eulvgl_find_code_ed(ed_h);
+    if (!ed || !ed->ta) {
+        return "";
+    }
+    const char *s = lv_textarea_get_text(ed->ta);
+    return s ? s : "";
+}
+
+EULVGL_API void eulvgl_code_editor_set_readonly(uintptr_t ed_h, int readonly) {
+    eulvgl_code_ed_t *ed = eulvgl_find_code_ed(ed_h);
+    if (!ed || !ed->ta) {
+        return;
+    }
+    ed->readonly = (readonly != 0) ? 1 : 0;
+    if (ed->readonly) {
+        lv_textarea_set_accepted_chars(ed->ta, "");
+        lv_obj_set_style_opa(ed->ta, LV_OPA_0, LV_PART_CURSOR);
+        if (g_state.default_group) {
+            lv_group_remove_obj(ed->ta);
+        }
+    } else {
+        lv_textarea_set_accepted_chars(ed->ta, NULL);
+        lv_obj_set_style_opa(ed->ta, LV_OPA_COVER, LV_PART_CURSOR);
+        if (g_state.default_group) {
+            lv_group_add_obj(g_state.default_group, ed->ta);
+        }
+    }
+}
+
+EULVGL_API int eulvgl_code_editor_get_line_count(uintptr_t ed_h) {
+    eulvgl_code_ed_t *ed = eulvgl_find_code_ed(ed_h);
+    if (!ed) {
+        return 0;
+    }
+    return ed->line_count > 0 ? ed->line_count : 1;
+}
+
+EULVGL_API void eulvgl_code_editor_set_font_size(uintptr_t ed_h, int px) {
+    eulvgl_code_ed_t *ed = eulvgl_find_code_ed(ed_h);
+    if (!ed) {
+        return;
+    }
+    ed->font_size = px > 0 ? px : 14;
+    ed->line_count = 0; /* force gutter width recalculation */
+    eulvgl_code_ed_apply_theme(ed);
+    eulvgl_code_ed_sync(ed);
+}
+
+EULVGL_API uintptr_t eulvgl_code_editor_get_textarea(uintptr_t ed_h) {
+    eulvgl_code_ed_t *ed = eulvgl_find_code_ed(ed_h);
+    return (ed && ed->ta) ? (uintptr_t)ed->ta : 0;
 }
 
 /* Checkbox */

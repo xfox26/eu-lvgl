@@ -2,6 +2,17 @@
 
 All notable changes to `eu-lvgl` will be documented in this file.
 
+## [Unreleased]
+
+### Fixed
+- **Unicode / accented / CJK text rendering (Windows & Linux):** enabled LVGL's pure-C99 `TinyTTF` (`stb_truetype`, `LV_TINY_TTF_FILE_SUPPORT=0`, zero external dependencies) and auto-loaded native OS sans-serif (`Segoe UI` / `DejaVu Sans`), CJK fallback (`msyh.ttc` / `msgothic.ttc` / `NotoSansCJK`), and monospace (`Consolas` / `DejaVu Sans Mono`) fonts with fallback to `Montserrat` for icons and `unscii-16` for monospace. Fixed `SDL_EVENT_TEXT_INPUT` to decode multi-byte UTF-8 into Unicode codepoints for interactive text input.
+- **Demo 05 external theme path:** switched `demo/ext/lvgl/05_themes_and_external_file.ex` to `"themes/<name>.theme"` with a script-directory fallback when run from outside `demo/ext/lvgl/`.
+
+### Added
+- **Line-numbered code editor widget:** `lvgl_code_editor_*` (Layer 2) and `ui_code_editor()` (Layer 1) featuring a synchronized scrollable line-number gutter, dynamic gutter width, monospace font, read-only toggle, live line count, and full dynamic-theme integration. Added as **Tab 5 (`5. Code Editor`)** in `demo/ext/lvgl/07_widget_gallery.ex`.
+- **Automatic version macro from Git tag:** `c_src/CMakeLists.txt` now derives `EULVGL_VERSION_STR` and `SOVERSION` from `git describe --tags --always --dirty` (or `-DEULVGL_VERSION=...` in `release.yml`) instead of a hardcoded `"0.1.0-dev"`.
+- Regenerated `docs/ext/lvgl/API.md` (185 routines, 228 constants, 1 variable, zero gaps).
+
 ## [0.2.0] - 2026-12-25
 
 ### Added

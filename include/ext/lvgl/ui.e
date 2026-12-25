@@ -46,7 +46,8 @@ constant
 	KIND_SLIDER   = 8,
 	KIND_PROGRESS = 9,
 	KIND_DROPDOWN = 10,
-	KIND_TAB      = 11
+	KIND_TAB      = 11,
+	KIND_CODE_ED  = 12
 
 constant
 	W_HANDLE   = 1,
@@ -379,10 +380,41 @@ public procedure ui_on_change(integer id, integer rid)
 		return
 	end if
 	if g_widgets[id][W_ON_CHG] < 0 then
-		{} = lvgl_bind_event(g_widgets[id][W_HANDLE], EVENT_VALUE_CHANGED, id)
+		atom target = g_widgets[id][W_HANDLE]
+		if g_widgets[id][W_KIND] = KIND_CODE_ED then
+			target = lvgl_code_editor_get_textarea(target)
+		end if
+		{} = lvgl_bind_event(target, EVENT_VALUE_CHANGED, id)
 	end if
 	g_widgets[id][W_ON_CHG] = rid
 end procedure
+
+--**
+-- Create a multi-line monospace code editor with synchronized line numbers.
+--
+-- Parameters:
+-- - `parent`: parent container ID (`0` = main window).
+-- - `text`: initial UTF-8 code content (default `""`).
+-- - `readonly`: `1` for read-only viewing, `0` for editing (default `0`).
+-- - `height`: editor height in pixels (default `240`).
+-- - `on_change_rid`: optional `routine_id()` of `procedure handler(integer id)` (default `-1`).
+--
+-- Returns:
+-- Code editor widget ID (`>= 1`).
+public function ui_code_editor(integer parent = 0, sequence text = "", integer readonly = 0, integer height = 240, integer on_change_rid = -1)
+	atom ed = lvgl_code_editor_create(parent_handle(parent), text)
+	lvgl_set_size(ed, lvgl_pct(100), height)
+	if readonly then
+		lvgl_code_editor_set_readonly(ed, 1)
+	else
+		lvgl_group_add(lvgl_code_editor_get_textarea(ed))
+	end if
+	integer id = reg_widget(ed, KIND_CODE_ED)
+	if on_change_rid >= 0 then
+		ui_on_change(id, on_change_rid)
+	end if
+	return id
+end function
 
 --**
 -- Create a clickable button with an optional click handler.
@@ -618,6 +650,8 @@ public procedure ui_set_text(integer id, sequence text)
 		lvgl_button_set_text(h, text)
 	elsif k = KIND_INPUT then
 		lvgl_textarea_set_text(h, text)
+	elsif k = KIND_CODE_ED then
+		lvgl_code_editor_set_text(h, text)
 	elsif k = KIND_CHECKBOX then
 		lvgl_checkbox_set_text(h, text)
 	end if
@@ -643,6 +677,8 @@ public function ui_get_text(integer id)
 		return lvgl_button_get_text(h)
 	elsif k = KIND_INPUT then
 		return lvgl_textarea_get_text(h)
+	elsif k = KIND_CODE_ED then
+		return lvgl_code_editor_get_text(h)
 	elsif k = KIND_DROPDOWN then
 		return lvgl_dropdown_get_selected_text(h)
 	end if

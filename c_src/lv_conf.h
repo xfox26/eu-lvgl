@@ -55,8 +55,15 @@
 #define LV_FONT_MONTSERRAT_18   1
 #define LV_FONT_MONTSERRAT_20   1
 #define LV_FONT_MONTSERRAT_24   1
+#define LV_FONT_UNSCII_16       1
 #define LV_FONT_DEFAULT         LV_FONT_DEFAULT_MONTSERRAT_14
 #define LV_USE_FONT_PLACEHOLDER 1
+
+/* Pure-C99 TrueType loader (stb_truetype) for native OS Unicode & CJK fonts */
+#define LV_USE_TINY_TTF             1
+#define LV_TINY_TTF_FILE_SUPPORT    0
+#define LV_TINY_TTF_CACHE_GLYPH_CNT 256
+#define LV_TINY_TTF_CACHE_KERNING_CNT 256
 
 /*============================================================================
  * LAYOUTS & THEMES

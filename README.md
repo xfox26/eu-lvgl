@@ -93,7 +93,7 @@ eui demo/ext/lvgl/01_hello_lvgl.ex
 ## Documentation
 
 - [Extension Overview](docs/ext/lvgl/README.md)
-- [API Reference](docs/ext/lvgl/API.md) (177 routines, 221 constants, 1 variable)
+- [API Reference](docs/ext/lvgl/API.md) (185 routines, 228 constants, 1 variable)
 - [Threading & Concurrency Guide](docs/ext/lvgl/THREADING.md)
 - [Demos](demo/ext/lvgl/README.md) (`01..07`, including themes, live resize, and complete widget gallery)
 

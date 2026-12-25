@@ -623,6 +623,101 @@ public procedure lvgl_textarea_set_accepted_chars(atom ta, sequence chars)
 end procedure
 
 --**
+-- Create a multi-line monospace code editor with a synchronized line-number
+-- gutter. Uses a native OS monospace TrueType font when available (falling
+-- back to `unscii-16` / UI font) and automatically follows dynamic themes.
+--
+-- Parameters:
+-- - `parent`: parent container handle (`0` = active screen).
+-- - `text`: initial UTF-8 code content (default `""`).
+--
+-- Returns:
+-- Code editor handle, or `0` on failure.
+--
+-- Example:
+-- ```euphoria
+-- atom ed = lvgl_code_editor_create(scr, "puts(1, \"Hello\\n\")")
+-- lvgl_set_size(ed, lvgl_pct(100), 260)
+-- ```
+public function lvgl_code_editor_create(atom parent = 0, sequence text = "")
+	atom p = allocate_string(text)
+	atom h = c_func(C_CODE_ED_CREATE, {parent, p})
+	free(p)
+	return h
+end function
+
+--**
+-- Replace the code editor's UTF-8 content and refresh its line-number gutter.
+--
+-- Parameters:
+-- - `ed`: code editor handle.
+-- - `text`: new UTF-8 text.
+public procedure lvgl_code_editor_set_text(atom ed, sequence text)
+	atom p = allocate_string(text)
+	c_proc(C_CODE_ED_SET_TEXT, {ed, p})
+	free(p)
+end procedure
+
+--**
+-- Read the current UTF-8 text inside a code editor.
+--
+-- Parameters:
+-- - `ed`: code editor handle.
+--
+-- Returns:
+-- UTF-8 text string (`""` if invalid).
+public function lvgl_code_editor_get_text(atom ed)
+	return lv_c_str(c_func(C_CODE_ED_GET_TEXT, {ed}))
+end function
+
+--**
+-- Toggle read-only mode on a code editor (keeps mouse scrolling active while
+-- blocking edits and hiding the cursor).
+--
+-- Parameters:
+-- - `ed`: code editor handle.
+-- - `readonly`: `1` for read-only viewing, `0` for editing.
+public procedure lvgl_code_editor_set_readonly(atom ed, integer readonly)
+	c_proc(C_CODE_ED_SET_READONLY, {ed, readonly})
+end procedure
+
+--**
+-- Return the current number of lines in the code editor.
+--
+-- Parameters:
+-- - `ed`: code editor handle.
+--
+-- Returns:
+-- Line count (`>= 1` for a valid editor, `0` if invalid).
+public function lvgl_code_editor_get_line_count(atom ed)
+	return c_func(C_CODE_ED_GET_LINES, {ed})
+end function
+
+--**
+-- Change the monospace font size used in both the code editor and its
+-- line-number gutter.
+--
+-- Parameters:
+-- - `ed`: code editor handle.
+-- - `px`: desired font size in pixels (mapped to `12`, `14`, `16`, `18`, `20`, or `24`).
+public procedure lvgl_code_editor_set_font_size(atom ed, integer px)
+	c_proc(C_CODE_ED_SET_FONT_SIZE, {ed, px})
+end procedure
+
+--**
+-- Return the internal `lv_textarea` handle inside a code editor (useful for
+-- binding `EVENT_VALUE_CHANGED` or adding to a custom focus group).
+--
+-- Parameters:
+-- - `ed`: code editor handle.
+--
+-- Returns:
+-- Internal TextArea handle, or `0` if invalid.
+public function lvgl_code_editor_get_textarea(atom ed)
+	return c_func(C_CODE_ED_GET_TEXTAREA, {ed})
+end function
+
+--**
 -- Create a checkbox with label text.
 --
 -- Parameters:

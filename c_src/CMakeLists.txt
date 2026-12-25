@@ -1,9 +1,35 @@
 cmake_minimum_required(VERSION 3.16)
 
+# Derive version string automatically from Git tag (or -DEULVGL_VERSION=...)
+if(NOT DEFINED EULVGL_VERSION OR EULVGL_VERSION STREQUAL "")
+    find_package(Git QUIET)
+    if(GIT_FOUND)
+        execute_process(
+            COMMAND "${GIT_EXECUTABLE}" describe --tags --always --dirty
+            WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
+            OUTPUT_VARIABLE EULVGL_GIT_VERSION
+            OUTPUT_STRIP_TRAILING_WHITESPACE
+            ERROR_QUIET
+        )
+    endif()
+    if(EULVGL_GIT_VERSION)
+        string(REGEX REPLACE "^v" "" EULVGL_VERSION "${EULVGL_GIT_VERSION}")
+    else()
+        set(EULVGL_VERSION "0.0.0-dev")
+    endif()
+endif()
+
+if(EULVGL_VERSION MATCHES "^([0-9]+\\.[0-9]+\\.[0-9]+)")
+    set(EULVGL_SEMVER "${CMAKE_MATCH_1}")
+else()
+    set(EULVGL_SEMVER "0.0.0")
+endif()
+
 project(eulvgl
-    VERSION 0.1.0
+    VERSION "${EULVGL_SEMVER}"
     LANGUAGES C
 )
+message(STATUS "eu-lvgl version: ${EULVGL_VERSION} (semver ${EULVGL_SEMVER})")
 
 set(CMAKE_C_STANDARD 99)
 set(CMAKE_C_STANDARD_REQUIRED ON)
@@ -142,6 +168,7 @@ target_include_directories(eulvgl
 target_compile_definitions(eulvgl PRIVATE
     EULVGL_EXPORTS
     LV_CONF_INCLUDE_SIMPLE
+    EULVGL_VERSION_STR="${EULVGL_VERSION}"
 )
 target_link_libraries(eulvgl PRIVATE
     lvgl_static

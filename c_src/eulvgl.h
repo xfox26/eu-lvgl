@@ -219,6 +219,15 @@ EULVGL_API void        eulvgl_textarea_set_password_mode(uintptr_t ta, int enabl
 EULVGL_API void        eulvgl_textarea_set_max_length(uintptr_t ta, uint32_t max_len);
 EULVGL_API void        eulvgl_textarea_set_accepted_chars(uintptr_t ta, const char *chars);
 
+/* Code Editor (line-numbered monospace text box) */
+EULVGL_API uintptr_t   eulvgl_code_editor_create(uintptr_t parent, const char *initial_text);
+EULVGL_API void        eulvgl_code_editor_set_text(uintptr_t ed, const char *text);
+EULVGL_API const char *eulvgl_code_editor_get_text(uintptr_t ed);
+EULVGL_API void        eulvgl_code_editor_set_readonly(uintptr_t ed, int readonly);
+EULVGL_API int         eulvgl_code_editor_get_line_count(uintptr_t ed);
+EULVGL_API void        eulvgl_code_editor_set_font_size(uintptr_t ed, int px);
+EULVGL_API uintptr_t   eulvgl_code_editor_get_textarea(uintptr_t ed);
+
 /* Checkbox */
 EULVGL_API uintptr_t   eulvgl_checkbox_create(uintptr_t parent, const char *text);
 EULVGL_API void        eulvgl_checkbox_set_text(uintptr_t cb, const char *text);

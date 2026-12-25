@@ -104,6 +104,7 @@ jobs:
 
           cmake -S c_src -B "build/${{ matrix.platform }}" -G Ninja \
             -DCMAKE_BUILD_TYPE=Release \
+            -DEULVGL_VERSION="${GITHUB_REF_NAME#v}" \
             -DEULVGL_BUILD_TESTS=OFF 2>&1 | tee /tmp/cmake.log
 
           echo "=== Verifying X11 & Wayland backends (${{ matrix.platform }}) ==="
@@ -154,6 +155,7 @@ jobs:
                 -DCMAKE_C_COMPILER=${{ matrix.compiler }} \
                 -DCMAKE_PREFIX_PATH=/usr:/usr/${{ matrix.multiarch_dir }} \
                 -DCMAKE_LIBRARY_PATH=/usr/lib/${{ matrix.multiarch_dir }} \
+                -DEULVGL_VERSION=${GITHUB_REF_NAME#v} \
                 -DEULVGL_BUILD_TESTS=OFF \
                 ${EXTRA_FLAGS} 2>&1 | tee /tmp/cmake.log
 
@@ -181,6 +183,7 @@ jobs:
             -DCMAKE_SYSTEM_PROCESSOR="${{ matrix.processor }}" \
             -DCMAKE_C_COMPILER="${{ matrix.compiler }}" \
             -DCMAKE_RC_COMPILER="${{ matrix.rc_tool }}" \
+            -DEULVGL_VERSION="${GITHUB_REF_NAME#v}" \
             -DEULVGL_BUILD_TESTS=OFF
           cmake --build "build/${{ matrix.platform }}" -j2
           "${{ matrix.strip_tool }}" --strip-unneeded "build/${{ matrix.platform }}/${{ matrix.lib_file }}"

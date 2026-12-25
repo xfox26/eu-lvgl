@@ -7,6 +7,7 @@ All notable changes to `eu-lvgl` will be documented in this file.
 ### Fixed
 - **Typing accented / UTF-8 characters (`ç`, `ã`, `õ`, `é`, `í`, `ó`, `漢字`, ...) in text boxes:** LVGL's `lv_textarea_add_char()` expects raw null-terminated UTF-8 bytes packed inside `uint32_t`, not a decoded Unicode scalar value. Updated `SDL_EVENT_TEXT_INPUT` in `c_src/eulvgl.c` to pack 1–4 byte UTF-8 sequences directly in little-endian order (`b0 | (b1 << 8) | ...`).
 - **Focus highlight border shifting widgets:** removed `border_width` change (`1` → `2`) from `st_input_focused` and replaced it with a non-layout-shifting `outline` ring (`outline_width = 2`, `outline_pad = 0`) while keeping `border_width` constant.
+- **Closing MsgBox jumping to the last tab in TabView:** removed MsgBox close/footer buttons from the default focus group so deleting them does not trigger `lv_group_refocus()` onto widgets inside hidden tabs (e.g. Tab 5 in `07_widget_gallery.ex`).
 
 ## [0.2.1] - 2026-12-25
 

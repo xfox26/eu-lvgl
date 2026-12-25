@@ -2547,13 +2547,24 @@ EULVGL_API uintptr_t eulvgl_msgbox_create(const char *title, const char *body, i
         lv_msgbox_add_text(mb, body);
     }
     if (add_close_btn) {
-        lv_msgbox_add_close_button(mb);
+        lv_obj_t *cb = lv_msgbox_add_close_button(mb);
+        /* Avoid triggering lv_group_refocus() on close, which jumps hidden TabViews. */
+        if (cb) {
+            lv_group_remove_obj(cb);
+        }
     }
     return (uintptr_t)mb;
 }
 
 EULVGL_API uintptr_t eulvgl_msgbox_add_button(uintptr_t mbox, const char *text) {
-    return (mbox && text) ? (uintptr_t)lv_msgbox_add_footer_button((lv_obj_t *)mbox, text) : 0;
+    if (!mbox || !text) {
+        return 0;
+    }
+    lv_obj_t *btn = lv_msgbox_add_footer_button((lv_obj_t *)mbox, text);
+    if (btn) {
+        lv_group_remove_obj(btn);
+    }
+    return (uintptr_t)btn;
 }
 
 EULVGL_API void eulvgl_msgbox_close(uintptr_t mbox) {

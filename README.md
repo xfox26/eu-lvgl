@@ -2,7 +2,7 @@
 
 Modern, lightweight, portable, and multithreading-ready GUI library for **Threaded Euphoria**, built on **LVGL 9.x** over a slim static **SDL3** backend.
 
-> **Status:** Phase 2 complete — full C shim (131 `eulvgl_*` exports), keyboard/wheel input, widgets, Flexbox/Grid, styling, event callback + built-in event queue, and thread-safe `eulvgl_wake()` validated on `linux-x64` (Release, ASan/UBSan+LSan, TSan) and `windows-x64`. Ready for Phase 3 (Euphoria 2-layer wrapper).
+> **Status:** Phase 3 complete — 2-layer Euphoria wrapper (`ui.e` simple declarative + `widgets.e`, `layout.e`, `style.e`, `events.e`, `loader.e`, `lvgl.e`) validated in both `eui` and `euc` (26/26 checks PASS, headless `SDL_VIDEODRIVER=dummy`). Ready for Phase 4 (demos & full test suite).
 
 ## Planned Architecture
 

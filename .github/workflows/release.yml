@@ -202,7 +202,7 @@ jobs:
           mkdir -p "$PKG_DIR/lib" "$PKG_DIR/include/ext/lvgl" "$PKG_DIR/demo/ext/lvgl" "$PKG_DIR/docs/ext/lvgl" dist
           cp -L "build/${{ matrix.platform }}/${{ matrix.lib_file }}" "$PKG_DIR/lib/${{ matrix.lib_file }}"
           cp include/ext/lvgl/*.e "$PKG_DIR/include/ext/lvgl/"
-          cp demo/ext/lvgl/* "$PKG_DIR/demo/ext/lvgl/"
+          cp -r demo/ext/lvgl/* "$PKG_DIR/demo/ext/lvgl/"
           cp docs/ext/lvgl/* "$PKG_DIR/docs/ext/lvgl/"
           cp THIRD_PARTY_NOTICES.txt "$PKG_DIR/"
 

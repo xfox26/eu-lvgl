@@ -2,7 +2,7 @@
 
 All notable changes to `eu-lvgl` will be documented in this file.
 
-## [Unreleased]
+## [0.2.0] - 2026-12-25
 
 ### Added
 - **Built-in OS-inspired themes & external `.theme` files:** reusable LVGL `lv_theme_t` style table (in-place updates, zero leaks on theme switch) with `THEME_DEFAULT`, `THEME_FLUENT`, `THEME_ADWAITA`, `THEME_NORD`, `THEME_DRACULA`, and `THEME_AUTO` (Fluent on Windows, Adwaita on Linux), dark/light variants, 17 customizable `THEME_TOK_*` tokens, and pure-Euphoria `.theme` (`key = value`) loader (`lvgl_load_theme_file()` / `ui_load_theme()`).

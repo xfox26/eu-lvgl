@@ -33,10 +33,6 @@ public constant
 	-- Scatter plot chart.
 	CHART_TYPE_SCATTER     = 3
 
-function with_c_str(sequence s)
-	return allocate_string(s, 1)
-end function
-
 function normalize_options(object opts)
 	if length(opts) = 0 then
 		return ""
@@ -92,8 +88,9 @@ end function
 --
 -- Returns: `0` on success, negative on failure (check `lvgl_last_error()`).
 public function lvgl_init(sequence title = "eu-lvgl", integer width = 800, integer height = 600, integer dark_mode = 1)
-	atom p = with_c_str(title)
+	atom p = allocate_string(title)
 	integer rc = c_func(C_INIT, {p, width, height, dark_mode})
+	free(p)
 	return rc
 end function
 
@@ -132,7 +129,9 @@ end function
 --**
 -- Update the window title bar text.
 public procedure lvgl_set_window_title(sequence title)
-	c_proc(C_SET_WINDOW_TITLE, {with_c_str(title)})
+	atom p = allocate_string(title)
+	c_proc(C_SET_WINDOW_TITLE, {p})
+	free(p)
 end procedure
 
 --**
@@ -278,13 +277,18 @@ end procedure
 --**
 -- Create a text label inside `parent` (`0` = active screen).
 public function lvgl_label_create(atom parent = 0, sequence text = "")
-	return c_func(C_LABEL_CREATE, {parent, with_c_str(text)})
+	atom p = allocate_string(text)
+	atom h = c_func(C_LABEL_CREATE, {parent, p})
+	free(p)
+	return h
 end function
 
 --**
 -- Set the UTF-8 text of a label.
 public procedure lvgl_label_set_text(atom lbl, sequence text)
-	c_proc(C_LABEL_SET_TEXT, {lbl, with_c_str(text)})
+	atom p = allocate_string(text)
+	c_proc(C_LABEL_SET_TEXT, {lbl, p})
+	free(p)
 end procedure
 
 --**
@@ -302,13 +306,18 @@ end procedure
 --**
 -- Create a clickable button with an optional centered caption.
 public function lvgl_button_create(atom parent = 0, sequence text = "")
-	return c_func(C_BUTTON_CREATE, {parent, with_c_str(text)})
+	atom p = allocate_string(text)
+	atom h = c_func(C_BUTTON_CREATE, {parent, p})
+	free(p)
+	return h
 end function
 
 --**
 -- Set a button's caption text.
 public procedure lvgl_button_set_text(atom btn, sequence text)
-	c_proc(C_BUTTON_SET_TEXT, {btn, with_c_str(text)})
+	atom p = allocate_string(text)
+	c_proc(C_BUTTON_SET_TEXT, {btn, p})
+	free(p)
 end procedure
 
 --**
@@ -320,13 +329,18 @@ end function
 --**
 -- Create a single-line or multi-line text input widget.
 public function lvgl_textarea_create(atom parent = 0, sequence placeholder = "", integer one_line = 1)
-	return c_func(C_TEXTAREA_CREATE, {parent, with_c_str(placeholder), one_line})
+	atom p = allocate_string(placeholder)
+	atom h = c_func(C_TEXTAREA_CREATE, {parent, p, one_line})
+	free(p)
+	return h
 end function
 
 --**
 -- Set the text content of a text area.
 public procedure lvgl_textarea_set_text(atom ta, sequence text)
-	c_proc(C_TEXTAREA_SET_TEXT, {ta, with_c_str(text)})
+	atom p = allocate_string(text)
+	c_proc(C_TEXTAREA_SET_TEXT, {ta, p})
+	free(p)
 end procedure
 
 --**
@@ -338,7 +352,9 @@ end function
 --**
 -- Set placeholder hint text for a text area.
 public procedure lvgl_textarea_set_placeholder(atom ta, sequence placeholder)
-	c_proc(C_TEXTAREA_SET_PLACEHOLDER, {ta, with_c_str(placeholder)})
+	atom p = allocate_string(placeholder)
+	c_proc(C_TEXTAREA_SET_PLACEHOLDER, {ta, p})
+	free(p)
 end procedure
 
 --**
@@ -356,19 +372,26 @@ end procedure
 --**
 -- Restrict accepted characters in a text area (e.g. `"0123456789.-"`).
 public procedure lvgl_textarea_set_accepted_chars(atom ta, sequence chars)
-	c_proc(C_TEXTAREA_SET_ACCEPTED, {ta, with_c_str(chars)})
+	atom p = allocate_string(chars)
+	c_proc(C_TEXTAREA_SET_ACCEPTED, {ta, p})
+	free(p)
 end procedure
 
 --**
 -- Create a checkbox with label text.
 public function lvgl_checkbox_create(atom parent = 0, sequence text = "")
-	return c_func(C_CHECKBOX_CREATE, {parent, with_c_str(text)})
+	atom p = allocate_string(text)
+	atom h = c_func(C_CHECKBOX_CREATE, {parent, p})
+	free(p)
+	return h
 end function
 
 --**
 -- Update a checkbox's label text.
 public procedure lvgl_checkbox_set_text(atom cb, sequence text)
-	c_proc(C_CHECKBOX_SET_TEXT, {cb, with_c_str(text)})
+	atom p = allocate_string(text)
+	c_proc(C_CHECKBOX_SET_TEXT, {cb, p})
+	free(p)
 end procedure
 
 --**
@@ -453,13 +476,18 @@ end procedure
 -- Create a dropdown menu. `options` accepts either a sequence of strings
 -- (`{"One", "Two"}`) or a newline-delimited string (`"One\nTwo"`).
 public function lvgl_dropdown_create(atom parent = 0, object options = {})
-	return c_func(C_DROPDOWN_CREATE, {parent, with_c_str(normalize_options(options))})
+	atom p = allocate_string(normalize_options(options))
+	atom h = c_func(C_DROPDOWN_CREATE, {parent, p})
+	free(p)
+	return h
 end function
 
 --**
 -- Replace dropdown options (sequence of strings or newline-delimited string).
 public procedure lvgl_dropdown_set_options(atom dd, object options)
-	c_proc(C_DROPDOWN_SET_OPTIONS, {dd, with_c_str(normalize_options(options))})
+	atom p = allocate_string(normalize_options(options))
+	c_proc(C_DROPDOWN_SET_OPTIONS, {dd, p})
+	free(p)
 end procedure
 
 --**
@@ -489,13 +517,19 @@ end function
 --**
 -- Append a section header label to `list`.
 public function lvgl_list_add_text(atom list, sequence text)
-	return c_func(C_LIST_ADD_TEXT, {list, with_c_str(text)})
+	atom p = allocate_string(text)
+	atom h = c_func(C_LIST_ADD_TEXT, {list, p})
+	free(p)
+	return h
 end function
 
 --**
 -- Append a clickable button item to `list`.
 public function lvgl_list_add_button(atom list, sequence text)
-	return c_func(C_LIST_ADD_BUTTON, {list, with_c_str(text)})
+	atom p = allocate_string(text)
+	atom h = c_func(C_LIST_ADD_BUTTON, {list, p})
+	free(p)
+	return h
 end function
 
 --**
@@ -519,7 +553,9 @@ end procedure
 --**
 -- Set the UTF-8 text of cell `(row, col)` (0-based indices).
 public procedure lvgl_table_set_cell(atom table, integer row, integer col, sequence text)
-	c_proc(C_TABLE_SET_CELL, {table, row, col, with_c_str(text)})
+	atom p = allocate_string(text)
+	c_proc(C_TABLE_SET_CELL, {table, row, col, p})
+	free(p)
 end procedure
 
 --**
@@ -573,7 +609,10 @@ end function
 --**
 -- Add a named tab page to a tabview and return its content container.
 public function lvgl_tabview_add_tab(atom tv, sequence name)
-	return c_func(C_TABVIEW_ADD_TAB, {tv, with_c_str(name)})
+	atom p = allocate_string(name)
+	atom h = c_func(C_TABVIEW_ADD_TAB, {tv, p})
+	free(p)
+	return h
 end function
 
 --**
@@ -591,13 +630,21 @@ end function
 --**
 -- Create a modal message box with optional close button.
 public function lvgl_msgbox_create(sequence title, sequence body, integer add_close_btn = 1)
-	return c_func(C_MSGBOX_CREATE, {with_c_str(title), with_c_str(body), add_close_btn})
+	atom pt = allocate_string(title)
+	atom pb = allocate_string(body)
+	atom h = c_func(C_MSGBOX_CREATE, {pt, pb, add_close_btn})
+	free(pt)
+	free(pb)
+	return h
 end function
 
 --**
 -- Add a footer action button to a message box.
 public function lvgl_msgbox_add_button(atom mbox, sequence text)
-	return c_func(C_MSGBOX_ADD_BUTTON, {mbox, with_c_str(text)})
+	atom p = allocate_string(text)
+	atom h = c_func(C_MSGBOX_ADD_BUTTON, {mbox, p})
+	free(p)
+	return h
 end function
 
 --**

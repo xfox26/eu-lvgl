@@ -902,34 +902,34 @@ static void eulvgl_handle_event(const SDL_Event *ev) {
             if (ev->text.text) {
                 const unsigned char *p = (const unsigned char *)ev->text.text;
                 while (*p) {
-                    uint32_t cp = 0;
+                    /* LVGL lv_textarea_add_char() treats the uint32_t as raw UTF-8 bytes
+                     * in memory (null-terminated), NOT a decoded Unicode scalar value. */
+                    uint32_t utf8_key = 0;
                     unsigned char b0 = p[0];
                     if (b0 < 0x80U) {
-                        cp = b0;
+                        if (b0 < 0x20U || b0 == 0x7FU) {
+                            p += 1;
+                            continue;
+                        }
+                        utf8_key = (uint32_t)b0;
                         p += 1;
                     } else if ((b0 & 0xE0U) == 0xC0U && (p[1] & 0xC0U) == 0x80U) {
-                        cp = ((uint32_t)(b0 & 0x1FU) << 6) | (uint32_t)(p[1] & 0x3FU);
+                        utf8_key = (uint32_t)b0 | ((uint32_t)p[1] << 8);
                         p += 2;
                     } else if ((b0 & 0xF0U) == 0xE0U && (p[1] & 0xC0U) == 0x80U && (p[2] & 0xC0U) == 0x80U) {
-                        cp = ((uint32_t)(b0 & 0x0FU) << 12)
-                           | ((uint32_t)(p[1] & 0x3FU) << 6)
-                           | (uint32_t)(p[2] & 0x3FU);
+                        utf8_key = (uint32_t)b0 | ((uint32_t)p[1] << 8) | ((uint32_t)p[2] << 16);
                         p += 3;
                     } else if ((b0 & 0xF8U) == 0xF0U && (p[1] & 0xC0U) == 0x80U
                                && (p[2] & 0xC0U) == 0x80U && (p[3] & 0xC0U) == 0x80U) {
-                        cp = ((uint32_t)(b0 & 0x07U) << 18)
-                           | ((uint32_t)(p[1] & 0x3FU) << 12)
-                           | ((uint32_t)(p[2] & 0x3FU) << 6)
-                           | (uint32_t)(p[3] & 0x3FU);
+                        utf8_key = (uint32_t)b0 | ((uint32_t)p[1] << 8)
+                                 | ((uint32_t)p[2] << 16) | ((uint32_t)p[3] << 24);
                         p += 4;
                     } else {
                         p += 1;
                         continue;
                     }
-                    if (cp >= 0x20U && cp != 0x7FU) {
-                        key_q_push(cp, true);
-                        key_q_push(cp, false);
-                    }
+                    key_q_push(utf8_key, true);
+                    key_q_push(utf8_key, false);
                 }
             }
             break;
@@ -1207,8 +1207,12 @@ static void eulvgl_styles_populate(void) {
     lv_style_set_border_opa(&g_state.st_input, LV_OPA_COVER);
     lv_style_set_radius(&g_state.st_input, r);
 
+    /* Keep border_width identical to st_input so focus never shifts layout! */
     lv_style_set_border_color(&g_state.st_input_focused, lv_color_hex(c->primary));
-    lv_style_set_border_width(&g_state.st_input_focused, bw > 1 ? bw : 2);
+    lv_style_set_outline_width(&g_state.st_input_focused, 2);
+    lv_style_set_outline_color(&g_state.st_input_focused, lv_color_hex(c->primary));
+    lv_style_set_outline_pad(&g_state.st_input_focused, 0);
+    lv_style_set_outline_opa(&g_state.st_input_focused, LV_OPA_70);
 
     lv_style_set_bg_color(&g_state.st_bar_bg, lv_color_hex(c->surface_alt));
     lv_style_set_bg_opa(&g_state.st_bar_bg, LV_OPA_COVER);

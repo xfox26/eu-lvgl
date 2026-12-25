@@ -1,27 +1,29 @@
 --**
 -- **Layer 1 — Simple Declarative UI API** (`namespace lvgl_ui`).
 --
--- Designed for maximum simplicity and rapid prototyping with **zero** raw C
--- pointers, **zero** `call_back()` trampolines, and sensible dark-theme
--- defaults (padding, gaps, surface cards, typography).
---
--- Widgets are referenced by small positive integer IDs (`1, 2, 3, ...`) and
--- events invoke plain Euphoria procedures `procedure handler(integer id)`.
--- A complete interactive GUI app fits in ~20 lines.
+-- Designed for maximum simplicity and a minimal learning curve:
+-- - **No raw C pointers** (widgets are small positive integer IDs: `1, 2, 3, ...`)
+-- - **No `call_back()` trampolines** (handlers are plain `procedure handler(integer id)`)
+-- - **1-based indices** for `ui_dropdown()` and `ui_tabs()` (Euphoria style)
+-- - **Dark theme defaults** with clean padding, gaps, and rounded cards
+-- - **Polymorphic helpers** (`ui_set_text`/`ui_get_text`, `ui_set_value`/`ui_get_value`,
+--   `ui_set_checked`/`ui_is_checked`)
 --
 -- Example:
 -- ```euphoria
 -- include ext/lvgl/lvgl.e
+--
 -- integer status, count = 0
 -- procedure on_click(integer id)
 --     count += 1
 --     ui_set_text(status, sprintf("Clicks: %d", {count}))
 -- end procedure
+--
 -- integer win = ui_window("Demo", 420, 260)
--- integer col = ui_vbox(win, 10)
--- ui_title(col, "Hello, Threaded Euphoria!")
--- status = ui_label(col, "Clicks: 0")
--- ui_button(col, "Click me", routine_id("on_click"))
+-- integer card = ui_card(win)
+-- ui_title(card, "Hello, Threaded Euphoria!")
+-- status = ui_label(card, "Clicks: 0")
+-- {} = ui_button(card, "Click me", routine_id("on_click"))
 -- ui_run()
 -- ```
 
@@ -109,9 +111,21 @@ end procedure
 
 --**
 -- Create and initialize the main application window with dark-theme defaults,
--- clean padding, and vertical flex flow.
+-- `16 px` padding, `10 px` spacing, and vertical Flexbox flow.
 --
--- Returns: window container ID (`>= 1`), or `0` on initialization error.
+-- Parameters:
+-- - `title`: window title bar text (default `"Euphoria App"`).
+-- - `width`: initial window width in pixels (default `800`).
+-- - `height`: initial window height in pixels (default `600`).
+-- - `dark`: `1` for dark theme (default), `0` for light theme.
+--
+-- Returns:
+-- Window container ID (`>= 1`), or `0` if initialization failed (inspect `lvgl_last_error()`).
+--
+-- Example:
+-- ```euphoria
+-- integer win = ui_window("My App", 640, 480)
+-- ```
 public function ui_window(sequence title = "Euphoria App", integer width = 800,
                           integer height = 600, integer dark = 1)
 	ui_reset_registry()
@@ -135,7 +149,15 @@ public function ui_window(sequence title = "Euphoria App", integer width = 800,
 end function
 
 --**
--- Create a vertical layout box (`parent = 0` places inside the main window).
+-- Create a transparent vertical layout box (stacks children top to bottom).
+--
+-- Parameters:
+-- - `parent`: parent container ID (`0` places inside the main window).
+-- - `gap`: vertical spacing between children in pixels (default `8`).
+-- - `pad`: inner padding in pixels (default `0`).
+--
+-- Returns:
+-- Container widget ID (`>= 1`).
 public function ui_vbox(integer parent = 0, integer gap = 8, integer pad = 0)
 	atom p = lvgl_panel_create(parent_handle(parent))
 	lvgl_set_size(p, lvgl_pct(100), lvgl_content())
@@ -148,7 +170,15 @@ public function ui_vbox(integer parent = 0, integer gap = 8, integer pad = 0)
 end function
 
 --**
--- Create a horizontal layout box (`parent = 0` places inside the main window).
+-- Create a transparent horizontal layout box (places children left to right).
+--
+-- Parameters:
+-- - `parent`: parent container ID (`0` places inside the main window).
+-- - `gap`: horizontal spacing between children in pixels (default `8`).
+-- - `pad`: inner padding in pixels (default `0`).
+--
+-- Returns:
+-- Container widget ID (`>= 1`).
 public function ui_hbox(integer parent = 0, integer gap = 8, integer pad = 0)
 	atom p = lvgl_panel_create(parent_handle(parent))
 	lvgl_set_size(p, lvgl_pct(100), lvgl_content())
@@ -161,7 +191,16 @@ public function ui_hbox(integer parent = 0, integer gap = 8, integer pad = 0)
 end function
 
 --**
--- Create a rounded surface card container with padding and vertical layout.
+-- Create a rounded elevated card container with vertical layout, subtle border,
+-- and padding — ideal for grouping related controls.
+--
+-- Parameters:
+-- - `parent`: parent container ID (`0` places inside the main window).
+-- - `pad`: inner padding in pixels (default `14`).
+-- - `gap`: spacing between children in pixels (default `8`).
+--
+-- Returns:
+-- Card container widget ID (`>= 1`).
 public function ui_card(integer parent = 0, integer pad = 14, integer gap = 8)
 	atom p = lvgl_obj_create(parent_handle(parent))
 	lvgl_set_size(p, lvgl_pct(100), lvgl_content())
@@ -183,7 +222,15 @@ end function
 -- ============================================================================
 
 --**
--- Create a larger heading label (default 20 px).
+-- Create a larger heading text label.
+--
+-- Parameters:
+-- - `parent`: parent container ID (`0` = main window).
+-- - `text`: UTF-8 heading text.
+-- - `size`: font size in pixels (`12..24`, default `20`).
+--
+-- Returns:
+-- Label widget ID (`>= 1`).
 public function ui_title(integer parent, sequence text, integer size = 20)
 	atom lbl = lvgl_label_create(parent_handle(parent), text)
 	lvgl_font_size(lbl, size)
@@ -194,7 +241,16 @@ public function ui_title(integer parent, sequence text, integer size = 20)
 end function
 
 --**
--- Create a text label (`color = -1` uses the active theme text color).
+-- Create a text label.
+--
+-- Parameters:
+-- - `parent`: parent container ID (`0` = main window).
+-- - `text`: UTF-8 text to display.
+-- - `size`: font size in pixels (`12..24`, default `14`).
+-- - `color`: optional `0xRRGGBB` color (`-1` uses active theme default).
+--
+-- Returns:
+-- Label widget ID (`>= 1`).
 public function ui_label(integer parent, sequence text, integer size = 14, integer color = -1)
 	atom lbl = lvgl_label_create(parent_handle(parent), text)
 	lvgl_font_size(lbl, size)
@@ -207,7 +263,11 @@ public function ui_label(integer parent, sequence text, integer size = 14, integ
 end function
 
 --**
--- Attach a click handler `procedure handler(integer id)` to a widget.
+-- Attach or replace a click handler on a widget (no `call_back()` required).
+--
+-- Parameters:
+-- - `id`: widget ID returned by `ui_button()` (or another clickable control).
+-- - `rid`: `routine_id()` of `procedure handler(integer id)`.
 public procedure ui_on_click(integer id, integer rid)
 	if not valid_id(id) or rid < 0 then
 		return
@@ -219,7 +279,12 @@ public procedure ui_on_click(integer id, integer rid)
 end procedure
 
 --**
--- Attach a change handler `procedure handler(integer id)` to a widget.
+-- Attach or replace a value-change handler on a widget (input, checkbox,
+-- switch, slider, or dropdown).
+--
+-- Parameters:
+-- - `id`: widget ID.
+-- - `rid`: `routine_id()` of `procedure handler(integer id)`.
 public procedure ui_on_change(integer id, integer rid)
 	if not valid_id(id) or rid < 0 then
 		return
@@ -231,7 +296,20 @@ public procedure ui_on_change(integer id, integer rid)
 end procedure
 
 --**
--- Create a clickable button with optional click handler `routine_id`.
+-- Create a clickable button with an optional click handler.
+--
+-- Parameters:
+-- - `parent`: parent container ID (`0` = main window).
+-- - `text`: button caption text.
+-- - `on_click_rid`: optional `routine_id()` of `procedure handler(integer id)` (default `-1`).
+--
+-- Returns:
+-- Button widget ID (`>= 1`).
+--
+-- Example:
+-- ```euphoria
+-- integer btn = ui_button(card, "Save", routine_id("on_save"))
+-- ```
 public function ui_button(integer parent, sequence text, integer on_click_rid = -1)
 	atom btn = lvgl_button_create(parent_handle(parent), text)
 	lvgl_group_add(btn)
@@ -243,7 +321,16 @@ public function ui_button(integer parent, sequence text, integer on_click_rid = 
 end function
 
 --**
--- Create a single-line text input box with placeholder and optional password masking.
+-- Create a single-line text input box (full parent width).
+--
+-- Parameters:
+-- - `parent`: parent container ID (`0` = main window).
+-- - `placeholder`: hint text shown when empty (default `""`).
+-- - `password`: `1` to mask entered characters, `0` for plain text (default `0`).
+-- - `on_change_rid`: optional `routine_id()` of `procedure handler(integer id)` (default `-1`).
+--
+-- Returns:
+-- Input widget ID (`>= 1`).
 public function ui_input(integer parent, sequence placeholder = "", integer password = 0,
                          integer on_change_rid = -1)
 	atom ta = lvgl_textarea_create(parent_handle(parent), placeholder, 1)
@@ -260,7 +347,16 @@ public function ui_input(integer parent, sequence placeholder = "", integer pass
 end function
 
 --**
--- Create a checkbox with label text and initial checked state.
+-- Create a labeled checkbox.
+--
+-- Parameters:
+-- - `parent`: parent container ID (`0` = main window).
+-- - `text`: label displayed beside the checkbox.
+-- - `checked`: initial state (`1` = checked, `0` = unchecked, default `0`).
+-- - `on_change_rid`: optional `routine_id()` of `procedure handler(integer id)` (default `-1`).
+--
+-- Returns:
+-- Checkbox widget ID (`>= 1`).
 public function ui_checkbox(integer parent, sequence text, integer checked = 0,
                             integer on_change_rid = -1)
 	atom cb = lvgl_checkbox_create(parent_handle(parent), text)
@@ -274,7 +370,15 @@ public function ui_checkbox(integer parent, sequence text, integer checked = 0,
 end function
 
 --**
--- Create a toggle switch with initial checked state.
+-- Create an on/off toggle switch.
+--
+-- Parameters:
+-- - `parent`: parent container ID (`0` = main window).
+-- - `checked`: initial state (`1` = on, `0` = off, default `0`).
+-- - `on_change_rid`: optional `routine_id()` of `procedure handler(integer id)` (default `-1`).
+--
+-- Returns:
+-- Switch widget ID (`>= 1`).
 public function ui_switch(integer parent, integer checked = 0, integer on_change_rid = -1)
 	atom sw = lvgl_switch_create(parent_handle(parent))
 	lvgl_switch_set_checked(sw, checked)
@@ -287,7 +391,17 @@ public function ui_switch(integer parent, integer checked = 0, integer on_change
 end function
 
 --**
--- Create a slider spanning `[min_val, max_val]`.
+-- Create a horizontal numeric slider (full parent width).
+--
+-- Parameters:
+-- - `parent`: parent container ID (`0` = main window).
+-- - `min_val`: minimum integer value (default `0`).
+-- - `max_val`: maximum integer value (default `100`).
+-- - `value`: initial value (default `0`).
+-- - `on_change_rid`: optional `routine_id()` of `procedure handler(integer id)` (default `-1`).
+--
+-- Returns:
+-- Slider widget ID (`>= 1`).
 public function ui_slider(integer parent, integer min_val = 0, integer max_val = 100,
                           integer value = 0, integer on_change_rid = -1)
 	atom sl = lvgl_slider_create(parent_handle(parent), min_val, max_val, value)
@@ -301,7 +415,15 @@ public function ui_slider(integer parent, integer min_val = 0, integer max_val =
 end function
 
 --**
--- Create a progress bar with value in `[0, max_val]`.
+-- Create a horizontal progress bar (`0..max_val`, full parent width).
+--
+-- Parameters:
+-- - `parent`: parent container ID (`0` = main window).
+-- - `value`: initial progress value (default `0`).
+-- - `max_val`: maximum value (default `100`).
+--
+-- Returns:
+-- Progress bar widget ID (`>= 1`).
 public function ui_progress(integer parent, integer value = 0, integer max_val = 100)
 	atom bar = lvgl_bar_create(parent_handle(parent), 0, max_val, value)
 	lvgl_set_width(bar, lvgl_pct(100))
@@ -310,7 +432,22 @@ end function
 
 --**
 -- Create a dropdown menu from a sequence of option strings.
--- `selected` is **1-based** (Euphoria style).
+-- Selection index is **1-based** (Euphoria style).
+--
+-- Parameters:
+-- - `parent`: parent container ID (`0` = main window).
+-- - `options`: sequence of UTF-8 strings (e.g. `{"Low", "Medium", "High"}`).
+-- - `selected`: 1-based initial selected index (default `1`).
+-- - `on_change_rid`: optional `routine_id()` of `procedure handler(integer id)` (default `-1`).
+--
+-- Returns:
+-- Dropdown widget ID (`>= 1`).
+--
+-- Example:
+-- ```euphoria
+-- integer dd = ui_dropdown(card, {"Alpha", "Beta", "Gamma"}, 2)
+-- -- ui_get_value(dd) -> 2, ui_get_text(dd) -> "Beta"
+-- ```
 public function ui_dropdown(integer parent, sequence options, integer selected = 1,
                             integer on_change_rid = -1)
 	atom dd = lvgl_dropdown_create(parent_handle(parent), options)
@@ -326,8 +463,21 @@ public function ui_dropdown(integer parent, sequence options, integer selected =
 end function
 
 --**
--- Create a tabbed view from `tab_names` (e.g. `{"Overview", "Logs"}`).
--- Returns a sequence of tab container IDs matching `tab_names`.
+-- Create a tabbed view container with named pages.
+--
+-- Parameters:
+-- - `parent`: parent container ID (`0` = main window).
+-- - `tab_names`: sequence of tab titles (e.g. `{"General", "Logs"}`).
+--
+-- Returns:
+-- Sequence of tab page container IDs in the same order as `tab_names` (`tabs[1]`, `tabs[2]`, ...).
+--
+-- Example:
+-- ```euphoria
+-- sequence tabs = ui_tabs(win, {"Main", "Settings"})
+-- {} = ui_label(tabs[1], "Home content")
+-- {} = ui_label(tabs[2], "Options here")
+-- ```
 public function ui_tabs(integer parent, sequence tab_names)
 	atom tv = lvgl_tabview_create(parent_handle(parent))
 	lvgl_set_size(tv, lvgl_pct(100), lvgl_pct(100))
@@ -344,7 +494,12 @@ public function ui_tabs(integer parent, sequence tab_names)
 end function
 
 --**
--- Show a simple modal alert dialog with an optional OK button.
+-- Display a simple modal alert dialog with an optional footer button and close icon.
+--
+-- Parameters:
+-- - `title`: dialog header title.
+-- - `body`: dialog message body text.
+-- - `ok_text`: footer button label (default `"OK"`; `""` omits footer button).
 public procedure ui_alert(sequence title, sequence body, sequence ok_text = "OK")
 	atom mb = lvgl_msgbox_create(title, body, 1)
 	if length(ok_text) > 0 then
@@ -357,7 +512,11 @@ end procedure
 -- ============================================================================
 
 --**
--- Update text on a label, button, input, or checkbox.
+-- Update text on a label, title, button, input, or checkbox.
+--
+-- Parameters:
+-- - `id`: widget ID.
+-- - `text`: new UTF-8 string.
 public procedure ui_set_text(integer id, sequence text)
 	if not valid_id(id) then
 		return
@@ -376,7 +535,13 @@ public procedure ui_set_text(integer id, sequence text)
 end procedure
 
 --**
--- Read text from a label, button, input, or selected dropdown item.
+-- Read text from a label, title, button, input, or the selected dropdown option.
+--
+-- Parameters:
+-- - `id`: widget ID.
+--
+-- Returns:
+-- UTF-8 string, or `""` for invalid/unsupported widget IDs.
 public function ui_get_text(integer id)
 	if not valid_id(id) then
 		return ""
@@ -396,7 +561,11 @@ public function ui_get_text(integer id)
 end function
 
 --**
--- Set numeric value on a slider, progress bar, or dropdown (1-based index).
+-- Set the numeric value on a slider, progress bar, or dropdown (1-based index).
+--
+-- Parameters:
+-- - `id`: widget ID.
+-- - `value`: new integer value (1-based for dropdowns).
 public procedure ui_set_value(integer id, integer value)
 	if not valid_id(id) then
 		return
@@ -415,7 +584,13 @@ public procedure ui_set_value(integer id, integer value)
 end procedure
 
 --**
--- Get numeric value from a slider, progress bar, or dropdown (1-based index).
+-- Read the numeric value from a slider, progress bar, or dropdown (1-based index).
+--
+-- Parameters:
+-- - `id`: widget ID.
+--
+-- Returns:
+-- Current integer value (1-based for dropdowns), or `0` for invalid/unsupported IDs.
 public function ui_get_value(integer id)
 	if not valid_id(id) then
 		return 0
@@ -433,7 +608,11 @@ public function ui_get_value(integer id)
 end function
 
 --**
--- Set checked state (`1`/`0`) on a checkbox or switch.
+-- Set checked state on a checkbox or switch.
+--
+-- Parameters:
+-- - `id`: widget ID.
+-- - `checked`: `1` (checked/on) or `0` (unchecked/off).
 public procedure ui_set_checked(integer id, integer checked)
 	if not valid_id(id) then
 		return
@@ -442,7 +621,13 @@ public procedure ui_set_checked(integer id, integer checked)
 end procedure
 
 --**
--- Return `1` if a checkbox or switch is checked, `0` otherwise.
+-- Read checked state from a checkbox or switch.
+--
+-- Parameters:
+-- - `id`: widget ID.
+--
+-- Returns:
+-- `1` if checked/on, `0` otherwise.
 public function ui_is_checked(integer id)
 	if not valid_id(id) then
 		return 0
@@ -451,7 +636,11 @@ public function ui_is_checked(integer id)
 end function
 
 --**
--- Enable (`1`) or disable (`0`) a widget.
+-- Enable or disable user interaction on a widget.
+--
+-- Parameters:
+-- - `id`: widget ID.
+-- - `enabled`: `1` to enable, `0` to disable (greyed out).
 public procedure ui_set_enabled(integer id, integer enabled)
 	if valid_id(id) then
 		lvgl_obj_set_enabled(g_widgets[id][W_HANDLE], enabled)
@@ -459,7 +648,11 @@ public procedure ui_set_enabled(integer id, integer enabled)
 end procedure
 
 --**
--- Show (`1`) or hide (`0`) a widget.
+-- Show or hide a widget without deleting it.
+--
+-- Parameters:
+-- - `id`: widget ID.
+-- - `visible`: `1` to show, `0` to hide.
 public procedure ui_set_visible(integer id, integer visible)
 	if valid_id(id) then
 		lvgl_obj_set_visible(g_widgets[id][W_HANDLE], visible)
@@ -471,20 +664,36 @@ end procedure
 -- ============================================================================
 
 --**
--- Thread-safe: send a message from any worker thread to the UI loop and wake it.
+-- Thread-safe: send `payload` from any worker thread to `chan_ui` and
+-- immediately wake the UI event loop.
+--
+-- Parameters:
+-- - `chan_ui`: `std/thread.e` channel handle.
+-- - `payload`: any Euphoria object.
+--
+-- Returns:
+-- `CHAN_OK` (`1`) on success, or `CHAN_CLOSED` (`-1`) if closed.
 public function ui_post(atom chan_ui, object payload)
 	return lvgl_post(chan_ui, payload)
 end function
 
 --**
--- Request the UI loop to exit cleanly.
+-- Request the `ui_run()` loop to exit cleanly on the next iteration.
 public procedure ui_quit()
 	lvgl_request_quit()
 end procedure
 
 --**
--- Process one UI iteration (channel messages, widget events, SDL/LVGL tick).
--- Returns `1` while running, `0` when closing.
+-- Execute a single UI iteration (drain channel messages, dispatch click/change
+-- handlers, process LVGL/SDL tick). Useful for custom loops or headless tests.
+--
+-- Parameters:
+-- - `chan_ui`: optional `std/thread.e` channel handle (default `0`).
+-- - `on_msg_rid`: optional `routine_id()` of `procedure handler(object msg)` (default `-1`).
+-- - `wait_ms`: max milliseconds to wait for SDL events (default `16`).
+--
+-- Returns:
+-- `1` while running, `0` when quit was requested or window was closed.
 public function ui_step(atom chan_ui = 0, integer on_msg_rid = -1, integer wait_ms = 16)
 	lvgl_drain_channel(chan_ui, on_msg_rid)
 	ui_dispatch_events()
@@ -492,8 +701,18 @@ public function ui_step(atom chan_ui = 0, integer on_msg_rid = -1, integer wait_
 end function
 
 --**
--- Run the main UI event loop until window close, `ui_quit()`, or `max_frames`
--- (`0` = unlimited). Automatically shuts down LVGL/SDL3 on exit.
+-- Run the main UI event loop until window close, `ui_quit()`, or `max_frames`.
+-- Automatically shuts down LVGL/SDL3 and resets the Layer 1 widget registry on exit.
+--
+-- Parameters:
+-- - `chan_ui`: optional `std/thread.e` channel handle for worker -> UI messages (default `0`).
+-- - `on_msg_rid`: optional `routine_id()` of `procedure handler(object msg)` (default `-1`).
+-- - `max_frames`: stop after N frames when `> 0` (default `0` = unlimited).
+--
+-- Example:
+-- ```euphoria
+-- ui_run(ch_ui, routine_id("on_worker_msg"))
+-- ```
 public procedure ui_run(atom chan_ui = 0, integer on_msg_rid = -1, integer max_frames = 0)
 	integer frames = 0
 	while lvgl_is_running() do

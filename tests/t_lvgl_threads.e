@@ -35,9 +35,9 @@ end procedure
 
 function worker_step(integer wid, integer i, atom ch)
 	if remainder(i, 2) = 0 then
-		{} = ui_post(ch, {wid, i})
+		ui_post(ch, {wid, i})
 	else
-		{} = lvgl_try_post(ch, {wid, i})
+		lvgl_try_post(ch, {wid, i})
 	end if
 	return lvgl_wake()
 end function
@@ -47,7 +47,7 @@ procedure worker_fn(integer wid, atom ch, atom stop_flag)
 		if shared_get(stop_flag) != 0 then
 			exit
 		end if
-		{} = try_call(routine_id("worker_step"), {wid, i, ch})
+		try_call(routine_id("worker_step"), {wid, i, ch})
 	end for
 end procedure
 
@@ -70,7 +70,7 @@ for c = 1 to CYCLES do
 	shared_set(stop_flag, 1)
 	chan_close(ch)
 	for w = 1 to WORKERS do
-		{} = thread_join(tids[w])
+		thread_join(tids[w])
 	end for
 	chan_destroy(ch)
 	shared_destroy(stop_flag)

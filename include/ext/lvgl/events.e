@@ -139,12 +139,12 @@ end procedure
 --
 -- Example:
 -- ```euphoria
--- {} = lvgl_post(ch_ui, {"progress", 75})
+-- lvgl_post(ch_ui, {"progress", 75})
 -- ```
 public function lvgl_post(atom chan_ui, object payload)
 	integer ok = chan_send(chan_ui, payload)
 	if ok = CHAN_OK then
-		{} = lvgl_wake()
+		lvgl_wake()
 	end if
 	return ok
 end function
@@ -162,7 +162,7 @@ end function
 public function lvgl_try_post(atom chan_ui, object payload)
 	integer ok = chan_try_send(chan_ui, payload)
 	if ok = CHAN_OK then
-		{} = lvgl_wake()
+		lvgl_wake()
 	end if
 	return ok
 end function

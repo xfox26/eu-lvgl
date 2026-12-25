@@ -34,7 +34,7 @@ integer win = ui_window("Hello eu-lvgl", 480, 280)
 integer card = ui_card(win)
 ui_title(card, "Threaded Euphoria GUI")
 lbl_status = ui_label(card, "Ready.")
-{} = ui_button(card, "Click me", routine_id("on_click"))
+ui_button(card, "Click me", routine_id("on_click"))
 ui_run()
 ```
 
@@ -43,13 +43,13 @@ ui_run()
 ```euphoria
 include ext/lvgl/lvgl.e
 
-{} = lvgl_init("Dashboard", 720, 440, 1)
+lvgl_init("Dashboard", 720, 440, 1)
 atom scr = lvgl_screen_active()
 lvgl_pad_all(scr, 14)
 
 atom grid = lvgl_panel_create(scr)
 lvgl_set_size(grid, lvgl_pct(100), lvgl_pct(100))
-{} = lvgl_grid_set(grid, {lvgl_fr(1), lvgl_fr(2)}, {lvgl_grid_content(), lvgl_fr(1)})
+lvgl_grid_set(grid, {lvgl_fr(1), lvgl_fr(2)}, {lvgl_grid_content(), lvgl_fr(1)})
 
 atom tbl = lvgl_table_create(grid, 2, 2)
 lvgl_table_set_cell(tbl, 0, 0, "Engine")

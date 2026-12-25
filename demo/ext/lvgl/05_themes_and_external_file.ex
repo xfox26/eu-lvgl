@@ -77,26 +77,26 @@ g_lbl_active = ui_label(card, "Active theme: auto (dark)")
 
 -- Built-in presets selector
 integer row_preset = ui_hbox(card, 10)
-{} = ui_label(row_preset, "Built-in preset:")
+ui_label(row_preset, "Built-in preset:")
 g_dd_preset = ui_dropdown(row_preset, PRESETS, 1, routine_id("apply_selected_preset"))
-{} = ui_label(row_preset, "Dark:")
+ui_label(row_preset, "Dark:")
 g_sw_dark = ui_switch(row_preset, 1, routine_id("apply_selected_preset"))
 
 -- External `.theme` file buttons (edit files in demo/ext/lvgl/themes/ and click to reload!)
 integer card_ext = ui_card(win)
-{} = ui_label(card_ext, "Load external .theme file from disk (hot-reloadable):")
+ui_label(card_ext, "Load external .theme file from disk (hot-reloadable):")
 integer row_ext = ui_hbox(card_ext, 8)
-{} = ui_button(row_ext, "Cyber Amber", routine_id("on_load_amber"))
-{} = ui_button(row_ext, "Forest Mint", routine_id("on_load_mint"))
-{} = ui_button(row_ext, "Fluent Light", routine_id("on_load_fluent_light"))
+ui_button(row_ext, "Cyber Amber", routine_id("on_load_amber"))
+ui_button(row_ext, "Forest Mint", routine_id("on_load_mint"))
+ui_button(row_ext, "Fluent Light", routine_id("on_load_fluent_light"))
 
 -- Sample controls showing live theme updates (hover, pressed, focus, checked)
 integer card_preview = ui_card(win)
-{} = ui_label(card_preview, "Live Widget Preview:")
-{} = ui_input(card_preview, "Focus me to inspect focus ring...")
-{} = ui_checkbox(card_preview, "Sample checkbox", 1)
-{} = ui_slider(card_preview, 0, 100, 62)
-{} = ui_progress(card_preview, 75, 100)
+ui_label(card_preview, "Live Widget Preview:")
+ui_input(card_preview, "Focus me to inspect focus ring...")
+ui_checkbox(card_preview, "Sample checkbox", 1)
+ui_slider(card_preview, 0, 100, 62)
+ui_progress(card_preview, 75, 100)
 
 -- When running headless in CI, also exercise external file loading once.
 if demo_max_frames() > 0 then

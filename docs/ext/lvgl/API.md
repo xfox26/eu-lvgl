@@ -52,7 +52,7 @@ integer win = ui_window("Hello", 420, 240)
 integer card = ui_card(win)
 ui_title(card, "eu-lvgl")
 lbl = ui_label(card, "Ready.")
-{} = ui_button(card, "Click me", routine_id("on_click"))
+ui_button(card, "Click me", routine_id("on_click"))
 ui_run()
 ```
 
@@ -191,7 +191,7 @@ Returns:
 
 Example:
 ```euphoria
-{} = lvgl_post(ch_ui, {"progress", 75})
+lvgl_post(ch_ui, {"progress", 75})
 ```
 
 #### `lvgl_try_post`
@@ -335,7 +335,7 @@ Encoded Grid track descriptor integer for `lvgl_grid_set()`.
 
 Example:
 ```euphoria
-{} = lvgl_grid_set(grid, {lvgl_fr(1), lvgl_fr(2)}, {lvgl_grid_content()})
+lvgl_grid_set(grid, {lvgl_fr(1), lvgl_fr(2)}, {lvgl_grid_content()})
 ```
 
 #### `lvgl_grid_content`
@@ -511,7 +511,7 @@ Returns:
 
 Example:
 ```euphoria
-{} = lvgl_grid_set(grid, {120, lvgl_fr(1)}, {lvgl_grid_content(), lvgl_fr(1)})
+lvgl_grid_set(grid, {120, lvgl_fr(1)}, {lvgl_grid_content(), lvgl_fr(1)})
 ```
 
 #### `lvgl_grid_cell`
@@ -854,7 +854,7 @@ integer win = ui_window("Demo", 420, 260)
 integer card = ui_card(win)
 ui_title(card, "Hello, Threaded Euphoria!")
 status = ui_label(card, "Clicks: 0")
-{} = ui_button(card, "Click me", routine_id("on_click"))
+ui_button(card, "Click me", routine_id("on_click"))
 ui_run()
 ```
 
@@ -918,7 +918,7 @@ Returns:
 
 Example:
 ```euphoria
-{} = ui_load_theme("demo/ext/lvgl/themes/cyber_amber.theme")
+ui_load_theme("demo/ext/lvgl/themes/cyber_amber.theme")
 ```
 
 #### `ui_set_resize_mode`
@@ -1222,8 +1222,8 @@ Sequence of tab page container IDs in the same order as `tab_names` (`tabs[1]`, 
 Example:
 ```euphoria
 sequence tabs = ui_tabs(win, {"Main", "Settings"})
-{} = ui_label(tabs[1], "Home content")
-{} = ui_label(tabs[2], "Options here")
+ui_label(tabs[1], "Home content")
+ui_label(tabs[2], "Options here")
 ```
 
 #### `ui_alert`

@@ -60,7 +60,7 @@ procedure stress_worker(integer wid, atom ch_ui, atom stop_flag)
 		if shared_get(stop_flag) != 0 then
 			exit
 		end if
-		{} = try_call(routine_id("worker_send_one"), {wid, i, ch_ui})
+		try_call(routine_id("worker_send_one"), {wid, i, ch_ui})
 	end for
 end procedure
 
@@ -83,11 +83,11 @@ ui_run(ch_ui, routine_id("on_stress_msg"), demo_max_frames())
 shared_set(stop_flag, 1)
 chan_close(ch_ui)
 for i = 1 to length(threads) do
-	{} = thread_join(threads[i])
+	thread_join(threads[i])
 end for
 chan_destroy(ch_ui)
 shared_destroy(stop_flag)
 
 -- Confirm wake after shutdown is a safe no-op.
-{} = lvgl_wake()
+lvgl_wake()
 printf(1, "PASS: stress demo finished (ok_msgs=%d caught_errs=%d)\n", {g_ok_msgs, g_caught_errs})

@@ -35,7 +35,7 @@
 -- integer card = ui_card(win)
 -- ui_title(card, "eu-lvgl")
 -- lbl = ui_label(card, "Ready.")
--- {} = ui_button(card, "Click me", routine_id("on_click"))
+-- ui_button(card, "Click me", routine_id("on_click"))
 -- ui_run()
 -- ```
 

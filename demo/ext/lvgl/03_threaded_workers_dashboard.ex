@@ -84,7 +84,7 @@ end if
 shared_set(stop_flag, 1)
 chan_close(ch_ui)
 for i = 1 to length(threads) do
-	{} = thread_join(threads[i])
+	thread_join(threads[i])
 end for
 chan_destroy(ch_ui)
 shared_destroy(stop_flag)

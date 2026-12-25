@@ -44,7 +44,7 @@ end procedure
 
 procedure ui_worker(atom ch)
 	for i = 1 to 3 do
-		{} = ui_post(ch, {"tick", i * 30})
+		ui_post(ch, {"tick", i * 30})
 	end for
 end procedure
 
@@ -68,8 +68,8 @@ procedure test_layer1()
 	assert_eq(ui_get_text(ced), "x = 10\ny = 20", "ui_code_editor updated text")
 	sequence tabs = ui_tabs(win, {"Main", "Logs"})
 	assert_eq(length(tabs), 2, "ui_tabs returns 2 tab ids")
-	{} = ui_label(tabs[1], "Inside tab 1")
-	{} = ui_label(tabs[2], "Inside tab 2")
+	ui_label(tabs[1], "Inside tab 1")
+	ui_label(tabs[2], "Inside tab 2")
 
 	ui_set_text(inp, "Euphoria")
 	assert_eq(ui_get_text(inp), "Euphoria", "ui_input text roundtrip")
@@ -104,7 +104,7 @@ procedure test_layer1()
 	atom ch = chan_create(16)
 	atom t = thread_create(routine_id("ui_worker"), {ch}, 1)
 	assert_true(t != 0, "thread_create ui_worker")
-	{} = thread_join(t)
+	thread_join(t)
 
 	ui_run(ch, routine_id("on_ui_msg"), 5)
 	assert_eq(g_msg_count, 3, "received all 3 worker messages")
@@ -163,7 +163,7 @@ procedure test_layer2()
 	assert_true(r1 > 0 and r2 > 0, "event registrations")
 
 	atom lst = lvgl_list_create(grid)
-	{} = lvgl_list_add_text(lst, "Items")
+	lvgl_list_add_text(lst, "Items")
 	atom lbtn = lvgl_list_add_button(lst, "First")
 	assert_eq(lvgl_list_get_button_text(lst, lbtn), "First", "list button text")
 

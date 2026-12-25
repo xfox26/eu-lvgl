@@ -60,7 +60,7 @@ procedure on_gallery_event(atom obj, integer code, atom tag)
 	elsif tag = TAG_BTN_MSGBOX and code = EVENT_CLICKED then
 		-- Modal MsgBox: title, body, add_close_btn (1/0)
 		atom mb = lvgl_msgbox_create("Hello from MsgBox", "Click X to close this dialog.", 1)
-		{} = lvgl_msgbox_add_button(mb, "Got it")
+		lvgl_msgbox_add_button(mb, "Got it")
 
 	elsif tag = TAG_SLIDER and code = EVENT_VALUE_CHANGED then
 		integer v = lvgl_slider_get_value(g_slider)
@@ -131,7 +131,7 @@ atom title = lvgl_label_create(hdr, "eu-lvgl Complete Widget Gallery")
 lvgl_font_size(title, 20)
 
 atom btn_theme = lvgl_button_create(hdr, "Toggle Light / Dark")
-{} = lvgl_bind_event(btn_theme, EVENT_CLICKED, TAG_THEME_TOGGLE)
+lvgl_bind_event(btn_theme, EVENT_CLICKED, TAG_THEME_TOGGLE)
 
 g_lbl_status = lvgl_label_create(scr, "Status: Interact with any widget below.")
 lvgl_text_color(g_lbl_status, COLOR_PRIMARY)
@@ -171,7 +171,7 @@ lvgl_obj_set_scrollable(btn_row, 0)
 
 atom btn_ok = lvgl_button_create(btn_row, "Click Counter")
 lvgl_group_add(btn_ok) -- add to Tab focus ring
-{} = lvgl_bind_event(btn_ok, EVENT_CLICKED, TAG_BTN_CLICK)
+lvgl_bind_event(btn_ok, EVENT_CLICKED, TAG_BTN_CLICK)
 
 atom btn_dis = lvgl_button_create(btn_row, "Disabled Button")
 lvgl_obj_set_enabled(btn_dis, 0)
@@ -212,12 +212,12 @@ lvgl_obj_set_scrollable(tog_row, 0)
 
 g_cb = lvgl_checkbox_create(tog_row, "Checkbox option")
 lvgl_checkbox_set_checked(g_cb, 1)
-{} = lvgl_bind_event(g_cb, EVENT_VALUE_CHANGED, TAG_CHECKBOX)
+lvgl_bind_event(g_cb, EVENT_VALUE_CHANGED, TAG_CHECKBOX)
 
-{} = lvgl_label_create(tog_row, "Toggle Switch:")
+lvgl_label_create(tog_row, "Toggle Switch:")
 g_sw = lvgl_switch_create(tog_row)
 lvgl_switch_set_checked(g_sw, 1)
-{} = lvgl_bind_event(g_sw, EVENT_VALUE_CHANGED, TAG_SWITCH)
+lvgl_bind_event(g_sw, EVENT_VALUE_CHANGED, TAG_SWITCH)
 
 -- ============================================================================
 -- TAB 2: Slider, Progress Bar, Dropdown, Arc, Spinner
@@ -227,19 +227,19 @@ lvgl_pad_all(tab_numeric, 12)
 lvgl_pad_gap(tab_numeric, 12, 12)
 
 -- SLIDER & BAR (synced together in on_gallery_event!)
-{} = lvgl_label_create(tab_numeric, "Slider (0..100) synced with Progress Bar and Arc:")
+lvgl_label_create(tab_numeric, "Slider (0..100) synced with Progress Bar and Arc:")
 g_slider = lvgl_slider_create(tab_numeric, 0, 100, 60)
 lvgl_set_width(g_slider, lvgl_pct(75))
-{} = lvgl_bind_event(g_slider, EVENT_VALUE_CHANGED, TAG_SLIDER)
+lvgl_bind_event(g_slider, EVENT_VALUE_CHANGED, TAG_SLIDER)
 
 g_bar = lvgl_bar_create(tab_numeric, 0, 100, 60)
 lvgl_set_width(g_bar, lvgl_pct(75))
 
 -- DROPDOWN (0-based in Layer 2; use ui_dropdown() in Layer 1 for 1-based!)
-{} = lvgl_label_create(tab_numeric, "Dropdown menu (accepts sequence or newline string):")
+lvgl_label_create(tab_numeric, "Dropdown menu (accepts sequence or newline string):")
 g_dd = lvgl_dropdown_create(tab_numeric, {"Option A", "Option B", "Option C", "Option D"})
 lvgl_dropdown_set_selected(g_dd, 1)
-{} = lvgl_bind_event(g_dd, EVENT_VALUE_CHANGED, TAG_DROPDOWN)
+lvgl_bind_event(g_dd, EVENT_VALUE_CHANGED, TAG_DROPDOWN)
 
 -- ARC & SPINNER side by side
 atom gauge_row = lvgl_panel_create(tab_numeric)
@@ -251,9 +251,9 @@ lvgl_obj_set_scrollable(gauge_row, 0)
 
 g_arc = lvgl_arc_create(gauge_row, 0, 100, 60)
 lvgl_set_size(g_arc, 110, 110)
-{} = lvgl_bind_event(g_arc, EVENT_VALUE_CHANGED, TAG_ARC)
+lvgl_bind_event(g_arc, EVENT_VALUE_CHANGED, TAG_ARC)
 
-{} = lvgl_label_create(gauge_row, "Spinner:")
+lvgl_label_create(gauge_row, "Spinner:")
 atom sp = lvgl_spinner_create(gauge_row, 1000, 60)
 lvgl_set_size(sp, 64, 64)
 
@@ -267,10 +267,10 @@ lvgl_pad_gap(tab_data, 12, 12)
 -- LIST (scrollable flex column with headers and clickable buttons)
 atom lst = lvgl_list_create(tab_data)
 lvgl_set_size(lst, 180, 210)
-{} = lvgl_list_add_text(lst, "Sections")
-{} = lvgl_list_add_button(lst, "Overview")
-{} = lvgl_list_add_button(lst, "Metrics")
-{} = lvgl_list_add_button(lst, "Settings")
+lvgl_list_add_text(lst, "Sections")
+lvgl_list_add_button(lst, "Overview")
+lvgl_list_add_button(lst, "Metrics")
+lvgl_list_add_button(lst, "Settings")
 
 -- TABLE (0-based row, col)
 atom tbl = lvgl_table_create(tab_data, 4, 2)
@@ -312,7 +312,7 @@ lvgl_chart_refresh(chart_bar)
 
 -- MSGBOX launcher button
 atom btn_mb = lvgl_button_create(tab_data, "Open Modal MsgBox")
-{} = lvgl_bind_event(btn_mb, EVENT_CLICKED, TAG_BTN_MSGBOX)
+lvgl_bind_event(btn_mb, EVENT_CLICKED, TAG_BTN_MSGBOX)
 
 -- ============================================================================
 -- TAB 4: Flexbox & CSS-Style Grid Layout Examples
@@ -321,21 +321,21 @@ lvgl_flex_flow(tab_layout, FLEX_COLUMN)
 lvgl_pad_all(tab_layout, 10)
 lvgl_pad_gap(tab_layout, 10, 10)
 
-{} = lvgl_label_create(tab_layout, "Flexbox Row (FLEX_ALIGN_SPACE_BETWEEN):")
+lvgl_label_create(tab_layout, "Flexbox Row (FLEX_ALIGN_SPACE_BETWEEN):")
 atom flex_demo = lvgl_obj_create(tab_layout)
 lvgl_set_size(flex_demo, lvgl_pct(100), lvgl_content())
 lvgl_flex_flow(flex_demo, FLEX_ROW)
 lvgl_flex_align(flex_demo, FLEX_ALIGN_SPACE_BETWEEN, FLEX_ALIGN_CENTER, FLEX_ALIGN_CENTER)
 lvgl_pad_all(flex_demo, 10)
 lvgl_obj_set_scrollable(flex_demo, 0)
-{} = lvgl_button_create(flex_demo, "Left")
-{} = lvgl_button_create(flex_demo, "Center")
-{} = lvgl_button_create(flex_demo, "Right")
+lvgl_button_create(flex_demo, "Left")
+lvgl_button_create(flex_demo, "Center")
+lvgl_button_create(flex_demo, "Right")
 
-{} = lvgl_label_create(tab_layout, "CSS-Style Grid ({1fr, 2fr, 1fr} x {content, 1fr}):")
+lvgl_label_create(tab_layout, "CSS-Style Grid ({1fr, 2fr, 1fr} x {content, 1fr}):")
 atom grid = lvgl_panel_create(tab_layout)
 lvgl_set_size(grid, lvgl_pct(100), 170)
-{} = lvgl_grid_set(grid, {lvgl_fr(1), lvgl_fr(2), lvgl_fr(1)}, {lvgl_grid_content(), lvgl_fr(1)})
+lvgl_grid_set(grid, {lvgl_fr(1), lvgl_fr(2), lvgl_fr(1)}, {lvgl_grid_content(), lvgl_fr(1)})
 lvgl_pad_gap(grid, 8, 8)
 lvgl_obj_set_scrollable(grid, 0)
 
@@ -377,7 +377,7 @@ lvgl_flex_align(code_hdr, FLEX_ALIGN_SPACE_BETWEEN, FLEX_ALIGN_CENTER, FLEX_ALIG
 lvgl_obj_set_scrollable(code_hdr, 0)
 
 g_cb_ro = lvgl_checkbox_create(code_hdr, "Read-only")
-{} = lvgl_bind_event(g_cb_ro, EVENT_VALUE_CHANGED, TAG_CODE_RO)
+lvgl_bind_event(g_cb_ro, EVENT_VALUE_CHANGED, TAG_CODE_RO)
 
 constant SAMPLE_CODE =
 	"-- Threaded Euphoria sample (UTF-8: ação, é, 漢字)\n" &
@@ -393,13 +393,13 @@ constant SAMPLE_CODE =
 	"\n" &
 	"integer win = ui_window(\"Hello\", 420, 240)\n" &
 	"lbl_status = ui_label(win, \"Ready!\")\n" &
-	"{} = ui_button(win, \"Click me\", routine_id(\"on_click\"))\n" &
+	"ui_button(win, \"Click me\", routine_id(\"on_click\"))\n" &
 	"ui_run()\n"
 
 g_code_ed = lvgl_code_editor_create(tab_code, SAMPLE_CODE)
 lvgl_set_size(g_code_ed, lvgl_pct(100), lvgl_pct(84))
 lvgl_group_add(lvgl_code_editor_get_textarea(g_code_ed))
-{} = lvgl_bind_event(lvgl_code_editor_get_textarea(g_code_ed), EVENT_VALUE_CHANGED, TAG_CODE_ED)
+lvgl_bind_event(lvgl_code_editor_get_textarea(g_code_ed), EVENT_VALUE_CHANGED, TAG_CODE_ED)
 
 g_lbl_lines = lvgl_label_create(code_hdr, sprintf("Lines: %d", {lvgl_code_editor_get_line_count(g_code_ed)}))
 

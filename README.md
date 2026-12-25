@@ -35,7 +35,7 @@ integer win = ui_window("Hello eu-lvgl", 480, 280)
 integer card = ui_card(win)
 ui_title(card, "Threaded Euphoria GUI")
 lbl_status = ui_label(card, "Ready.")
-{} = ui_button(card, "Click me", routine_id("on_click"))
+ui_button(card, "Click me", routine_id("on_click"))
 ui_run()
 ```
 
@@ -53,7 +53,7 @@ end procedure
 
 procedure worker(atom ch)
     for i = 1 to 10 do
-        {} = ui_post(ch, i * 10)
+        ui_post(ch, i * 10)
     end for
 end procedure
 
@@ -63,7 +63,7 @@ atom ch = chan_create(32)
 atom t = thread_create(routine_id("worker"), {ch}, 1)
 ui_run(ch, routine_id("on_msg"))
 chan_close(ch)
-{} = thread_join(t)
+thread_join(t)
 chan_destroy(ch)
 ```
 

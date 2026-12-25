@@ -63,14 +63,14 @@ lvgl_pad_gap(btn_row, 10, 10)
 lvgl_obj_set_scrollable(btn_row, 0)
 
 atom b_rt = lvgl_button_create(btn_row, "Realtime (Default)")
-{} = lvgl_bind_event(b_rt, EVENT_CLICKED, 1)
+lvgl_bind_event(b_rt, EVENT_CLICKED, 1)
 atom b_df = lvgl_button_create(btn_row, "Deferred (On Release)")
-{} = lvgl_bind_event(b_df, EVENT_CLICKED, 2)
+lvgl_bind_event(b_df, EVENT_CLICKED, 2)
 
 -- Responsive 2x2 CSS-style Grid stretches smoothly as you resize the window!
 atom grid = lvgl_panel_create(scr)
 lvgl_set_size(grid, lvgl_pct(100), lvgl_pct(70))
-{} = lvgl_grid_set(grid, {lvgl_fr(1), lvgl_fr(1)}, {lvgl_fr(1), lvgl_fr(1)})
+lvgl_grid_set(grid, {lvgl_fr(1), lvgl_fr(1)}, {lvgl_fr(1), lvgl_fr(1)})
 lvgl_pad_gap(grid, 10, 10)
 lvgl_obj_set_scrollable(grid, 0)
 

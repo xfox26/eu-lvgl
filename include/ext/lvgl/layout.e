@@ -107,7 +107,7 @@ end function
 --
 -- Example:
 -- ```euphoria
--- {} = lvgl_grid_set(grid, {lvgl_fr(1), lvgl_fr(2)}, {lvgl_grid_content()})
+-- lvgl_grid_set(grid, {lvgl_fr(1), lvgl_fr(2)}, {lvgl_grid_content()})
 -- ```
 public function lvgl_fr(integer weight = 1)
 	return c_func(C_GRID_FR, {weight})
@@ -259,7 +259,7 @@ end procedure
 --
 -- Example:
 -- ```euphoria
--- {} = lvgl_grid_set(grid, {120, lvgl_fr(1)}, {lvgl_grid_content(), lvgl_fr(1)})
+-- lvgl_grid_set(grid, {120, lvgl_fr(1)}, {lvgl_grid_content(), lvgl_fr(1)})
 -- ```
 public function lvgl_grid_set(atom obj, sequence col_specs, sequence row_specs)
 	integer nc = length(col_specs)

@@ -23,7 +23,7 @@
 -- integer card = ui_card(win)
 -- ui_title(card, "Hello, Threaded Euphoria!")
 -- status = ui_label(card, "Clicks: 0")
--- {} = ui_button(card, "Click me", routine_id("on_click"))
+-- ui_button(card, "Click me", routine_id("on_click"))
 -- ui_run()
 -- ```
 
@@ -206,7 +206,7 @@ end procedure
 --
 -- Example:
 -- ```euphoria
--- {} = ui_load_theme("demo/ext/lvgl/themes/cyber_amber.theme")
+-- ui_load_theme("demo/ext/lvgl/themes/cyber_amber.theme")
 -- ```
 public function ui_load_theme(sequence path)
 	return lvgl_load_theme_file(path)
@@ -363,7 +363,7 @@ public procedure ui_on_click(integer id, integer rid)
 		return
 	end if
 	if g_widgets[id][W_ON_CLICK] < 0 then
-		{} = lvgl_bind_event(g_widgets[id][W_HANDLE], EVENT_CLICKED, id)
+		lvgl_bind_event(g_widgets[id][W_HANDLE], EVENT_CLICKED, id)
 	end if
 	g_widgets[id][W_ON_CLICK] = rid
 end procedure
@@ -384,7 +384,7 @@ public procedure ui_on_change(integer id, integer rid)
 		if g_widgets[id][W_KIND] = KIND_CODE_ED then
 			target = lvgl_code_editor_get_textarea(target)
 		end if
-		{} = lvgl_bind_event(target, EVENT_VALUE_CHANGED, id)
+		lvgl_bind_event(target, EVENT_VALUE_CHANGED, id)
 	end if
 	g_widgets[id][W_ON_CHG] = rid
 end procedure
@@ -596,8 +596,8 @@ end function
 -- Example:
 -- ```euphoria
 -- sequence tabs = ui_tabs(win, {"Main", "Settings"})
--- {} = ui_label(tabs[1], "Home content")
--- {} = ui_label(tabs[2], "Options here")
+-- ui_label(tabs[1], "Home content")
+-- ui_label(tabs[2], "Options here")
 -- ```
 public function ui_tabs(integer parent, sequence tab_names)
 	atom tv = lvgl_tabview_create(parent_handle(parent))
@@ -624,7 +624,7 @@ end function
 public procedure ui_alert(sequence title, sequence body, sequence ok_text = "OK")
 	atom mb = lvgl_msgbox_create(title, body, 1)
 	if length(ok_text) > 0 then
-		{} = lvgl_msgbox_add_button(mb, ok_text)
+		lvgl_msgbox_add_button(mb, ok_text)
 	end if
 end procedure
 

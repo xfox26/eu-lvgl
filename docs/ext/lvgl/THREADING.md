@@ -49,7 +49,7 @@ ui_run(ch, routine_id("on_msg"))
 
 shared_set(stop_flag, 1)
 chan_close(ch)
-{} = thread_join(t)
+thread_join(t)
 chan_destroy(ch)
 shared_destroy(stop_flag)
 ```

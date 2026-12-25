@@ -1,0 +1,146 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+env:
+  TEU_TAG: v4.2.0-threaded.7
+  TEU_LINUX_X64_ASSET: threaded-euphoria-4.2.0-linux-x64-4affbd6.tar.gz
+  TEU_WIN_X64_ASSET: threaded-euphoria-4.2.0-windows-x64-4affbd6.zip
+
+jobs:
+  linux-x64:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install build tools & X11/Wayland dev headers
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            cmake ninja-build gcc libc6-dev pkg-config \
+            libx11-dev libxext-dev libxrandr-dev libxcursor-dev \
+            libxfixes-dev libxi-dev libxss-dev \
+            libwayland-dev libxkbcommon-dev wayland-protocols libegl-dev
+
+      - name: Build & test Release (full X11/Wayland desktop support)
+        run: |
+          cmake -S c_src -B build/linux-x64 -G Ninja -DCMAKE_BUILD_TYPE=Release
+          cmake --build build/linux-x64 -j2
+          ctest --test-dir build/linux-x64 --output-on-failure
+          echo "=== Shared library dependencies ==="
+          ldd build/linux-x64/libeulvgl.so
+          echo "=== Exported symbols check (must be eulvgl_* only) ==="
+          TOTAL=$(nm -D --defined-only build/linux-x64/libeulvgl.so | grep -c ' T ')
+          EULVGL=$(nm -D --defined-only build/linux-x64/libeulvgl.so | grep ' T ' | grep -c ' eulvgl_')
+          echo "total=$TOTAL eulvgl=$EULVGL"
+          test "$TOTAL" -eq "$EULVGL"
+
+      - name: Build & test ASan + UBSan + LSan
+        run: |
+          cmake -S c_src -B build/linux-x64-asan -G Ninja \
+            -DCMAKE_BUILD_TYPE=Debug \
+            -DEULVGL_ENABLE_ASAN=ON \
+            -DFETCHCONTENT_SOURCE_DIR_SDL3="$PWD/build/linux-x64/_deps/sdl3-src" \
+            -DFETCHCONTENT_SOURCE_DIR_LVGL="$PWD/build/linux-x64/_deps/lvgl-src"
+          cmake --build build/linux-x64-asan -j2
+          ASAN_OPTIONS=detect_leaks=1:abort_on_error=1 UBSAN_OPTIONS=print_stacktrace=1:halt_on_error=1 \
+            ctest --test-dir build/linux-x64-asan --output-on-failure
+
+      - name: Build & test TSan
+        run: |
+          cmake -S c_src -B build/linux-x64-tsan -G Ninja \
+            -DCMAKE_BUILD_TYPE=Debug \
+            -DEULVGL_ENABLE_TSAN=ON \
+            -DFETCHCONTENT_SOURCE_DIR_SDL3="$PWD/build/linux-x64/_deps/sdl3-src" \
+            -DFETCHCONTENT_SOURCE_DIR_LVGL="$PWD/build/linux-x64/_deps/lvgl-src"
+          cmake --build build/linux-x64-tsan -j2
+          TSAN_OPTIONS=halt_on_error=1:second_deadlock_stack=1 \
+            setarch x86_64 -R ctest --test-dir build/linux-x64-tsan --output-on-failure
+
+      - name: Download Threaded Euphoria (Linux x64)
+        run: |
+          mkdir -p /tmp/teu
+          curl -fsSL "https://github.com/xfox26/threaded_euphoria/releases/download/${TEU_TAG}/${TEU_LINUX_X64_ASSET}" \
+            -o /tmp/teu.tar.gz
+          tar -xzf /tmp/teu.tar.gz -C /tmp/teu
+          EUI_PATH=$(find /tmp/teu -type f -name eui | head -n1)
+          EUA_PATH=$(find /tmp/teu -type f -name eu.a | head -n1)
+          TEU_ROOT=$(dirname "$(dirname "$EUI_PATH")")
+          echo "TEU_ROOT=$TEU_ROOT" >> "$GITHUB_ENV"
+          echo "TEU_EUA=$EUA_PATH" >> "$GITHUB_ENV"
+
+      - name: Run Euphoria tests & headless demos (eui & euc)
+        run: |
+          mkdir -p lib
+          cp -L build/linux-x64/libeulvgl.so lib/libeulvgl.so
+          EUI="$TEU_ROOT/bin/eui"
+          EUC="$TEU_ROOT/bin/euc"
+          for t in tests/t_lvgl_wrapper.e tests/t_lvgl_threads.e; do
+            echo "--- eui: $t ---"
+            SDL_VIDEODRIVER=dummy "$EUI" -batch -i include -i "$TEU_ROOT/include" "$t"
+          done
+          for d in demo/ext/lvgl/*.ex; do
+            echo "--- eui demo: $d ---"
+            SDL_VIDEODRIVER=dummy EULVGL_DEMO_FRAMES=10 "$EUI" -batch -i include -i "$TEU_ROOT/include" "$d"
+          done
+          for t in tests/t_lvgl_wrapper.e tests/t_lvgl_threads.e; do
+            echo "--- euc: $t ---"
+            OUT="build/$(basename "$t" .e)"
+            "$EUC" -batch -con -eudir "$TEU_ROOT" -i include -i "$TEU_ROOT/include" -lib "$TEU_EUA" -o "$OUT" "$t"
+            SDL_VIDEODRIVER=dummy "./$OUT"
+          done
+
+  windows-x64:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build Windows x64 DLL with MinGW (pure C99)
+        shell: bash
+        run: |
+          cmake -S c_src -B build/windows-x64 -G Ninja \
+            -DCMAKE_SYSTEM_NAME=Windows \
+            -DCMAKE_SYSTEM_PROCESSOR=x86_64 \
+            -DCMAKE_C_COMPILER=gcc \
+            -DCMAKE_BUILD_TYPE=Release
+          cmake --build build/windows-x64 -j2
+          ctest --test-dir build/windows-x64 --output-on-failure
+          echo "=== DLL imports ==="
+          objdump -p build/windows-x64/eulvgl.dll | grep "DLL Name:"
+          if objdump -p build/windows-x64/eulvgl.dll | grep -Eqi "libgcc|libwinpthread|libstdc\+\+"; then
+            echo "ERROR: eulvgl.dll must not depend on libgcc, libwinpthread, or libstdc++!"
+            exit 1
+          fi
+
+      - name: Download Threaded Euphoria (Windows x64)
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path "$env:RUNNER_TEMP\teu" | Out-Null
+          $zip = "$env:RUNNER_TEMP\teu.zip"
+          Invoke-WebRequest -Uri "https://github.com/xfox26/threaded_euphoria/releases/download/$env:TEU_TAG/$env:TEU_WIN_X64_ASSET" -OutFile $zip
+          Expand-Archive -Path $zip -DestinationPath "$env:RUNNER_TEMP\teu" -Force
+          $eui = Get-ChildItem -Path "$env:RUNNER_TEMP\teu" -Recurse -Filter "eui.exe" | Select-Object -First 1
+          $teuRoot = Split-Path (Split-Path $eui.FullName -Parent) -Parent
+          "TEU_ROOT=$teuRoot" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+
+      - name: Run Euphoria tests & headless demos (Windows eui.exe)
+        shell: bash
+        run: |
+          mkdir -p lib
+          cp build/windows-x64/eulvgl.dll lib/eulvgl.dll
+          EUI="$TEU_ROOT/bin/eui.exe"
+          for t in tests/t_lvgl_wrapper.e tests/t_lvgl_threads.e; do
+            echo "--- eui.exe: $t ---"
+            SDL_VIDEODRIVER=dummy "$EUI" -batch -i include -i "$TEU_ROOT/include" "$t"
+          done
+          for d in demo/ext/lvgl/*.ex; do
+            echo "--- eui.exe demo: $d ---"
+            SDL_VIDEODRIVER=dummy EULVGL_DEMO_FRAMES=10 "$EUI" -batch -i include -i "$TEU_ROOT/include" "$d"
+          done

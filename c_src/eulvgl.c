@@ -368,28 +368,38 @@ static void eulvgl_flush_cb(lv_display_t *disp, const lv_area_t *area, uint8_t *
         return;
     }
 
-    const int32_t w = lv_area_get_width(area);
-    const int32_t h = lv_area_get_height(area);
-    const uint32_t *src = (const uint32_t *)px_map;
+    /*
+     * In LV_DISPLAY_RENDER_MODE_DIRECT, LVGL renders directly into g_state.fb
+     * at screen coordinates (area->x1, area->y1) with stride g_state.width.
+     * Never self-copy px_map using area width as stride — that overwrites
+     * dirty sub-rectangles with sheared/black pixels from the top-left corner.
+     */
+    if (px_map != (uint8_t *)g_state.fb) {
+        const int32_t w = lv_area_get_width(area);
+        const int32_t h = lv_area_get_height(area);
+        const uint32_t *src = (const uint32_t *)px_map;
 
-    for (int32_t y = 0; y < h; y++) {
-        int32_t dy = area->y1 + y;
-        if (dy < 0 || dy >= g_state.height) {
-            continue;
+        for (int32_t y = 0; y < h; y++) {
+            int32_t dy = area->y1 + y;
+            if (dy < 0 || dy >= g_state.height) {
+                continue;
+            }
+            int32_t x0 = area->x1 < 0 ? 0 : area->x1;
+            int32_t x1 = area->x2 >= g_state.width ? g_state.width - 1 : area->x2;
+            if (x1 < x0) {
+                continue;
+            }
+            int32_t copy_w = x1 - x0 + 1;
+            int32_t src_off = x0 - area->x1;
+            memcpy(&g_state.fb[(size_t)dy * (size_t)g_state.width + (size_t)x0],
+                   &src[(size_t)y * (size_t)w + (size_t)src_off],
+                   (size_t)copy_w * sizeof(uint32_t));
         }
-        int32_t x0 = area->x1 < 0 ? 0 : area->x1;
-        int32_t x1 = area->x2 >= g_state.width ? g_state.width - 1 : area->x2;
-        if (x1 < x0) {
-            continue;
-        }
-        int32_t copy_w = x1 - x0 + 1;
-        int32_t src_off = x0 - area->x1;
-        memcpy(&g_state.fb[(size_t)dy * (size_t)g_state.width + (size_t)x0],
-               &src[(size_t)y * (size_t)w + (size_t)src_off],
-               (size_t)copy_w * sizeof(uint32_t));
     }
 
-    g_state.dirty = true;
+    if (lv_display_flush_is_last(disp)) {
+        g_state.dirty = true;
+    }
     lv_display_flush_ready(disp);
 }
 
@@ -616,6 +626,7 @@ static void eulvgl_handle_event(const SDL_Event *ev) {
                         (uint32_t)((size_t)nw * (size_t)nh * sizeof(uint32_t)),
                         LV_DISPLAY_RENDER_MODE_DIRECT
                     );
+                    lv_obj_invalidate(lv_screen_active());
                 }
             }
             break;
@@ -818,6 +829,13 @@ EULVGL_API int eulvgl_window_width(void) {
 
 EULVGL_API int eulvgl_window_height(void) {
     return g_state.height;
+}
+
+EULVGL_API uint32_t eulvgl_pixel(int x, int y) {
+    if (!g_state.fb || x < 0 || y < 0 || x >= g_state.width || y >= g_state.height) {
+        return 0;
+    }
+    return g_state.fb[(size_t)y * (size_t)g_state.width + (size_t)x];
 }
 
 EULVGL_API void eulvgl_set_window_title(const char *title) {

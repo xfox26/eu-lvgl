@@ -2,6 +2,13 @@
 
 All notable changes to `eu-lvgl` will be documented in this file.
 
+## [0.1.2] - 2026-12-25
+
+### Fixed
+- **Critical rendering corruption on partial redraws (all platforms, reported on Windows demos 01–04):** in `LV_DISPLAY_RENDER_MODE_DIRECT`, LVGL already writes directly into `g_state.fb` at screen coordinates with stride `g_state.width`. `eulvgl_flush_cb()` previously self-copied `px_map` using the dirty rectangle's width as stride, overwriting clicked buttons with black pixels and shearing larger controls diagonally. Now `eulvgl_flush_cb()` skips self-copy when `px_map == g_state.fb` and flags `dirty` on `lv_display_flush_is_last(disp)`.
+- Invalidated the active screen on `SDL_EVENT_WINDOW_RESIZED` so the full resized framebuffer redraws cleanly.
+- Added `eulvgl_pixel(x, y)` and a partial-redraw pixel integrity regression test to `c_src/test_smoke.c`.
+
 ## [0.1.1] - 2026-12-25
 
 ### Fixed

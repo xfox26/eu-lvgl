@@ -164,6 +164,37 @@ int main(void) {
         ok &= check(eulvgl_step(16) == 1, "eulvgl_step running");
     }
 
+    /* Regression test: partial dirty-rect redraw in DIRECT mode must NOT self-copy
+     * sheared/black pixels from (0,0) over the updated widget! */
+    uintptr_t pscr = eulvgl_screen_create();
+    eulvgl_obj_set_bg_color(pscr, 0x000000, 255);
+    uintptr_t swatch = eulvgl_obj_create(pscr);
+    eulvgl_obj_set_pos(swatch, 300, 200);
+    eulvgl_obj_set_size(swatch, 120, 80);
+    eulvgl_obj_set_radius(swatch, 0);
+    eulvgl_obj_set_border(swatch, 0, 0x000000, 0);
+    eulvgl_obj_set_bg_color(swatch, 0xFF0000, 255);
+    eulvgl_screen_load(pscr);
+    for (int i = 0; i < 4; i++) {
+        ok &= check(eulvgl_step(20) == 1, "partial redraw full frame");
+    }
+    uint32_t px_red = eulvgl_pixel(360, 240) & 0x00FFFFFFU;
+    ok &= check(px_red == 0xFF0000U, "swatch initial red pixel");
+
+    eulvgl_obj_set_bg_color(swatch, 0x00FF00, 255);
+    for (int i = 0; i < 4; i++) {
+        ok &= check(eulvgl_step(20) == 1, "partial redraw update frame");
+    }
+    uint32_t px_green = eulvgl_pixel(360, 240) & 0x00FFFFFFU;
+    if (px_green != 0x00FF00U) {
+        fprintf(stderr, "FAIL: partial redraw corrupted pixel: got 0x%06X expected 0x00FF00\n", px_green);
+        ok = 0;
+    }
+    uint32_t px_corner = eulvgl_pixel(10, 10) & 0x00FFFFFFU;
+    ok &= check(px_corner == 0x000000U, "background corner stays black");
+    eulvgl_screen_load(scr);
+    eulvgl_obj_delete(pscr);
+
     /* Trigger delete callback + queued delete event */
     eulvgl_obj_delete(btn);
     ok &= check(g_cb_count == 1 && g_cb_last_tag == 0x1234U, "raw delete callback fired");

@@ -22,57 +22,65 @@
   #include <pthread.h>
 #endif
 
-#define EULVGL_VERSION_STR "0.1.0-dev"
+#define EULVGL_VERSION_STR  "0.1.0-dev"
 #define EULVGL_ERR_BUF_SIZE 256
+#define EULVGL_STR_BUF_SIZE 1024
+#define EULVGL_KEY_Q_SIZE   64
+#define EULVGL_EV_Q_SIZE    256
 
 /* ============================================================================
- * Thread-local error buffer (Win32 native TLS avoids libwinpthread-1.dll;
+ * Thread-local buffers (Win32 native TLS avoids libwinpthread-1.dll;
  * see [EINS-013]).
  * ============================================================================ */
 
-#if defined(_WIN32)
-static DWORD g_err_tls_index = TLS_OUT_OF_INDEXES;
-static INIT_ONCE g_err_tls_once = INIT_ONCE_STATIC_INIT;
+typedef struct {
+    char err[EULVGL_ERR_BUF_SIZE];
+    char str[EULVGL_STR_BUF_SIZE];
+} eulvgl_tls_t;
 
-static BOOL CALLBACK eulvgl_init_err_tls(PINIT_ONCE once, PVOID param, PVOID *ctx) {
+#if defined(_WIN32)
+static DWORD g_tls_index = TLS_OUT_OF_INDEXES;
+static INIT_ONCE g_tls_once = INIT_ONCE_STATIC_INIT;
+
+static BOOL CALLBACK eulvgl_init_tls(PINIT_ONCE once, PVOID param, PVOID *ctx) {
     (void)once;
     (void)param;
     (void)ctx;
-    g_err_tls_index = TlsAlloc();
-    return g_err_tls_index != TLS_OUT_OF_INDEXES;
+    g_tls_index = TlsAlloc();
+    return g_tls_index != TLS_OUT_OF_INDEXES;
 }
 
-static char *eulvgl_err_buf(void) {
-    if (!InitOnceExecuteOnce(&g_err_tls_once, eulvgl_init_err_tls, NULL, NULL)) {
+static eulvgl_tls_t *eulvgl_tls(void) {
+    if (!InitOnceExecuteOnce(&g_tls_once, eulvgl_init_tls, NULL, NULL)) {
         return NULL;
     }
-    char *buf = (char *)TlsGetValue(g_err_tls_index);
-    if (!buf) {
-        buf = (char *)calloc(1, EULVGL_ERR_BUF_SIZE);
-        if (!buf) {
+    eulvgl_tls_t *t = (eulvgl_tls_t *)TlsGetValue(g_tls_index);
+    if (!t) {
+        t = (eulvgl_tls_t *)calloc(1, sizeof(eulvgl_tls_t));
+        if (!t) {
             return NULL;
         }
-        TlsSetValue(g_err_tls_index, buf);
+        TlsSetValue(g_tls_index, t);
     }
-    return buf;
+    return t;
 }
 
 BOOL WINAPI DllMain(HINSTANCE hinst, DWORD reason, LPVOID reserved) {
     (void)hinst;
     (void)reserved;
-    if (reason == DLL_THREAD_DETACH && g_err_tls_index != TLS_OUT_OF_INDEXES) {
-        char *buf = (char *)TlsGetValue(g_err_tls_index);
-        if (buf) {
-            free(buf);
-            TlsSetValue(g_err_tls_index, NULL);
+    if (reason == DLL_THREAD_DETACH && g_tls_index != TLS_OUT_OF_INDEXES) {
+        eulvgl_tls_t *t = (eulvgl_tls_t *)TlsGetValue(g_tls_index);
+        if (t) {
+            free(t);
+            TlsSetValue(g_tls_index, NULL);
         }
-    } else if (reason == DLL_PROCESS_DETACH && g_err_tls_index != TLS_OUT_OF_INDEXES) {
-        char *buf = (char *)TlsGetValue(g_err_tls_index);
-        if (buf) {
-            free(buf);
+    } else if (reason == DLL_PROCESS_DETACH && g_tls_index != TLS_OUT_OF_INDEXES) {
+        eulvgl_tls_t *t = (eulvgl_tls_t *)TlsGetValue(g_tls_index);
+        if (t) {
+            free(t);
         }
-        TlsFree(g_err_tls_index);
-        g_err_tls_index = TLS_OUT_OF_INDEXES;
+        TlsFree(g_tls_index);
+        g_tls_index = TLS_OUT_OF_INDEXES;
     }
     return TRUE;
 }
@@ -96,42 +104,42 @@ void WIN_QuitGameInput(void *video_device) {
     (void)video_device;
 }
 #else
-static pthread_key_t g_err_tls_key;
-static pthread_once_t g_err_tls_once = PTHREAD_ONCE_INIT;
+static pthread_key_t g_tls_key;
+static pthread_once_t g_tls_once = PTHREAD_ONCE_INIT;
 
-static void eulvgl_init_err_tls(void) {
-    (void)pthread_key_create(&g_err_tls_key, free);
+static void eulvgl_init_tls(void) {
+    (void)pthread_key_create(&g_tls_key, free);
 }
 
-static char *eulvgl_err_buf(void) {
-    (void)pthread_once(&g_err_tls_once, eulvgl_init_err_tls);
-    char *buf = (char *)pthread_getspecific(g_err_tls_key);
-    if (!buf) {
-        buf = (char *)calloc(1, EULVGL_ERR_BUF_SIZE);
-        if (!buf) {
+static eulvgl_tls_t *eulvgl_tls(void) {
+    (void)pthread_once(&g_tls_once, eulvgl_init_tls);
+    eulvgl_tls_t *t = (eulvgl_tls_t *)pthread_getspecific(g_tls_key);
+    if (!t) {
+        t = (eulvgl_tls_t *)calloc(1, sizeof(eulvgl_tls_t));
+        if (!t) {
             return NULL;
         }
-        (void)pthread_setspecific(g_err_tls_key, buf);
+        (void)pthread_setspecific(g_tls_key, t);
     }
-    return buf;
+    return t;
 }
 #endif
 
 static void eulvgl_set_error(const char *fmt, ...) {
-    char *buf = eulvgl_err_buf();
-    if (!buf) {
+    eulvgl_tls_t *t = eulvgl_tls();
+    if (!t) {
         return;
     }
     va_list ap;
     va_start(ap, fmt);
-    vsnprintf(buf, EULVGL_ERR_BUF_SIZE, fmt, ap);
+    vsnprintf(t->err, sizeof(t->err), fmt, ap);
     va_end(ap);
 }
 
 static void eulvgl_clear_error(void) {
-    char *buf = eulvgl_err_buf();
-    if (buf) {
-        buf[0] = '\0';
+    eulvgl_tls_t *t = eulvgl_tls();
+    if (t) {
+        t->err[0] = '\0';
     }
 }
 
@@ -153,28 +161,198 @@ static atomic_int g_running = 0;
 static uint32_t   g_wake_event_type = 0;
 
 /* ============================================================================
+ * Event bindings & polled event queue (main thread only)
+ * ============================================================================ */
+
+typedef struct eulvgl_ev_reg {
+    int                   id;
+    lv_obj_t             *obj;
+    lv_event_dsc_t       *dsc;
+    int                   event_code;
+    eulvgl_event_cb       cb;
+    uintptr_t             user_data;
+    bool                  use_queue;
+    bool                  active;
+    struct eulvgl_ev_reg *next;
+} eulvgl_ev_reg_t;
+
+typedef struct {
+    uintptr_t obj;
+    int       code;
+    uintptr_t tag;
+} eulvgl_queued_ev_t;
+
+typedef struct {
+    int32_t *col_dsc;
+    int32_t *row_dsc;
+} eulvgl_grid_data_t;
+
+typedef struct {
+    uint32_t key;
+    bool     pressed;
+} eulvgl_key_ev_t;
+
+/* ============================================================================
  * Main-thread SDL3 + LVGL state
  * ============================================================================ */
 
 typedef struct {
-    SDL_Window   *window;
-    SDL_Renderer *renderer;
-    SDL_Texture  *texture;
-    lv_display_t *disp;
-    lv_indev_t   *mouse_indev;
-    uint32_t     *fb;
-    int           width;
-    int           height;
-    int32_t       mouse_x;
-    int32_t       mouse_y;
-    bool          mouse_pressed;
-    bool          lvgl_inited;
-    bool          sdl_inited;
-    bool          dirty;
+    SDL_Window         *window;
+    SDL_Renderer       *renderer;
+    SDL_Texture        *texture;
+    lv_display_t       *disp;
+    lv_indev_t         *mouse_indev;
+    lv_indev_t         *keypad_indev;
+    lv_group_t         *default_group;
+    uint32_t           *fb;
+    int                 width;
+    int                 height;
+    int32_t             mouse_x;
+    int32_t             mouse_y;
+    int16_t             wheel_diff;
+    bool                mouse_pressed;
+    bool                lvgl_inited;
+    bool                sdl_inited;
+    bool                dirty;
+
+    eulvgl_key_ev_t     key_q[EULVGL_KEY_Q_SIZE];
+    int                 key_q_head;
+    int                 key_q_tail;
+
+    eulvgl_ev_reg_t    *ev_regs;
+    int                 next_ev_reg_id;
+
+    eulvgl_queued_ev_t  ev_q[EULVGL_EV_Q_SIZE];
+    int                 ev_q_head;
+    int                 ev_q_tail;
+    eulvgl_queued_ev_t  last_ev;
 } eulvgl_state_t;
 
 static eulvgl_state_t g_state;
 static char g_lvgl_ver_buf[32];
+
+/* ============================================================================
+ * Mapping helpers
+ * ============================================================================ */
+
+static lv_event_code_t map_event_to_lv(int code) {
+    switch (code) {
+        case EULVGL_EVENT_PRESSED:       return LV_EVENT_PRESSED;
+        case EULVGL_EVENT_RELEASED:      return LV_EVENT_RELEASED;
+        case EULVGL_EVENT_CLICKED:       return LV_EVENT_CLICKED;
+        case EULVGL_EVENT_LONG_PRESSED:  return LV_EVENT_LONG_PRESSED;
+        case EULVGL_EVENT_VALUE_CHANGED: return LV_EVENT_VALUE_CHANGED;
+        case EULVGL_EVENT_READY:         return LV_EVENT_READY;
+        case EULVGL_EVENT_CANCEL:        return LV_EVENT_CANCEL;
+        case EULVGL_EVENT_FOCUSED:       return LV_EVENT_FOCUSED;
+        case EULVGL_EVENT_DEFOCUSED:     return LV_EVENT_DEFOCUSED;
+        case EULVGL_EVENT_DELETE:        return LV_EVENT_DELETE;
+        default:                         return LV_EVENT_ALL;
+    }
+}
+
+static int map_event_from_lv(lv_event_code_t code) {
+    switch (code) {
+        case LV_EVENT_PRESSED:       return EULVGL_EVENT_PRESSED;
+        case LV_EVENT_RELEASED:      return EULVGL_EVENT_RELEASED;
+        case LV_EVENT_CLICKED:       return EULVGL_EVENT_CLICKED;
+        case LV_EVENT_LONG_PRESSED:  return EULVGL_EVENT_LONG_PRESSED;
+        case LV_EVENT_VALUE_CHANGED: return EULVGL_EVENT_VALUE_CHANGED;
+        case LV_EVENT_READY:         return EULVGL_EVENT_READY;
+        case LV_EVENT_CANCEL:        return EULVGL_EVENT_CANCEL;
+        case LV_EVENT_FOCUSED:       return EULVGL_EVENT_FOCUSED;
+        case LV_EVENT_DEFOCUSED:     return EULVGL_EVENT_DEFOCUSED;
+        case LV_EVENT_DELETE:        return EULVGL_EVENT_DELETE;
+        default:                     return -1;
+    }
+}
+
+static lv_flex_align_t map_flex_align(int a) {
+    switch (a) {
+        case EULVGL_FLEX_ALIGN_END:           return LV_FLEX_ALIGN_END;
+        case EULVGL_FLEX_ALIGN_CENTER:        return LV_FLEX_ALIGN_CENTER;
+        case EULVGL_FLEX_ALIGN_SPACE_EVENLY:  return LV_FLEX_ALIGN_SPACE_EVENLY;
+        case EULVGL_FLEX_ALIGN_SPACE_AROUND:  return LV_FLEX_ALIGN_SPACE_AROUND;
+        case EULVGL_FLEX_ALIGN_SPACE_BETWEEN: return LV_FLEX_ALIGN_SPACE_BETWEEN;
+        default:                              return LV_FLEX_ALIGN_START;
+    }
+}
+
+static lv_grid_align_t map_grid_align(int a) {
+    switch (a) {
+        case EULVGL_GRID_ALIGN_CENTER:        return LV_GRID_ALIGN_CENTER;
+        case EULVGL_GRID_ALIGN_END:           return LV_GRID_ALIGN_END;
+        case EULVGL_GRID_ALIGN_STRETCH:       return LV_GRID_ALIGN_STRETCH;
+        case EULVGL_GRID_ALIGN_SPACE_EVENLY:  return LV_GRID_ALIGN_SPACE_EVENLY;
+        case EULVGL_GRID_ALIGN_SPACE_AROUND:  return LV_GRID_ALIGN_SPACE_AROUND;
+        case EULVGL_GRID_ALIGN_SPACE_BETWEEN: return LV_GRID_ALIGN_SPACE_BETWEEN;
+        default:                              return LV_GRID_ALIGN_START;
+    }
+}
+
+static lv_align_t map_align(int a) {
+    switch (a) {
+        case EULVGL_ALIGN_TOP_LEFT:     return LV_ALIGN_TOP_LEFT;
+        case EULVGL_ALIGN_TOP_MID:      return LV_ALIGN_TOP_MID;
+        case EULVGL_ALIGN_TOP_RIGHT:    return LV_ALIGN_TOP_RIGHT;
+        case EULVGL_ALIGN_BOTTOM_LEFT:  return LV_ALIGN_BOTTOM_LEFT;
+        case EULVGL_ALIGN_BOTTOM_MID:   return LV_ALIGN_BOTTOM_MID;
+        case EULVGL_ALIGN_BOTTOM_RIGHT: return LV_ALIGN_BOTTOM_RIGHT;
+        case EULVGL_ALIGN_LEFT_MID:     return LV_ALIGN_LEFT_MID;
+        case EULVGL_ALIGN_RIGHT_MID:    return LV_ALIGN_RIGHT_MID;
+        case EULVGL_ALIGN_CENTER:       return LV_ALIGN_CENTER;
+        default:                        return LV_ALIGN_DEFAULT;
+    }
+}
+
+static const lv_font_t *pick_font(int px) {
+    if (px <= 12) return &lv_font_montserrat_12;
+    if (px <= 14) return &lv_font_montserrat_14;
+    if (px <= 16) return &lv_font_montserrat_16;
+    if (px <= 18) return &lv_font_montserrat_18;
+    if (px <= 20) return &lv_font_montserrat_20;
+    return &lv_font_montserrat_24;
+}
+
+static lv_obj_t *resolve_parent(uintptr_t parent) {
+    return parent ? (lv_obj_t *)parent : lv_screen_active();
+}
+
+static lv_obj_t *find_button_label(lv_obj_t *btn) {
+    if (!btn) {
+        return NULL;
+    }
+    uint32_t cnt = lv_obj_get_child_count(btn);
+    for (uint32_t i = 0; i < cnt; i++) {
+        lv_obj_t *child = lv_obj_get_child(btn, (int32_t)i);
+        if (child && lv_obj_check_type(child, &lv_label_class)) {
+            return child;
+        }
+    }
+    return NULL;
+}
+
+static void key_q_push(uint32_t key, bool pressed) {
+    int next = (g_state.key_q_head + 1) % EULVGL_KEY_Q_SIZE;
+    if (next == g_state.key_q_tail) {
+        return; /* queue full, drop oldest-safe */
+    }
+    g_state.key_q[g_state.key_q_head].key = key;
+    g_state.key_q[g_state.key_q_head].pressed = pressed;
+    g_state.key_q_head = next;
+}
+
+static void ev_q_push(uintptr_t obj, int code, uintptr_t tag) {
+    int next = (g_state.ev_q_head + 1) % EULVGL_EV_Q_SIZE;
+    if (next == g_state.ev_q_tail) {
+        /* Drop oldest event to keep newest UI interactions responsive. */
+        g_state.ev_q_tail = (g_state.ev_q_tail + 1) % EULVGL_EV_Q_SIZE;
+    }
+    g_state.ev_q[g_state.ev_q_head].obj = obj;
+    g_state.ev_q[g_state.ev_q_head].code = code;
+    g_state.ev_q[g_state.ev_q_head].tag = tag;
+    g_state.ev_q_head = next;
+}
 
 /* ============================================================================
  * LVGL callbacks (main thread only)
@@ -219,7 +397,67 @@ static void eulvgl_mouse_read_cb(lv_indev_t *indev, lv_indev_data_t *data) {
     (void)indev;
     data->point.x = g_state.mouse_x;
     data->point.y = g_state.mouse_y;
+    data->enc_diff = g_state.wheel_diff;
+    g_state.wheel_diff = 0;
     data->state = g_state.mouse_pressed ? LV_INDEV_STATE_PRESSED : LV_INDEV_STATE_RELEASED;
+}
+
+static void eulvgl_keypad_read_cb(lv_indev_t *indev, lv_indev_data_t *data) {
+    (void)indev;
+    if (g_state.key_q_tail != g_state.key_q_head) {
+        eulvgl_key_ev_t ev = g_state.key_q[g_state.key_q_tail];
+        g_state.key_q_tail = (g_state.key_q_tail + 1) % EULVGL_KEY_Q_SIZE;
+        data->key = ev.key;
+        data->state = ev.pressed ? LV_INDEV_STATE_PRESSED : LV_INDEV_STATE_RELEASED;
+        data->continue_reading = (g_state.key_q_tail != g_state.key_q_head);
+    } else {
+        data->state = LV_INDEV_STATE_RELEASED;
+        data->continue_reading = false;
+    }
+}
+
+static void eulvgl_grid_delete_cb(lv_event_t *e) {
+    eulvgl_grid_data_t *gd = (eulvgl_grid_data_t *)lv_event_get_user_data(e);
+    if (gd) {
+        free(gd->col_dsc);
+        free(gd->row_dsc);
+        free(gd);
+    }
+}
+
+static void eulvgl_remove_ev_reg_node(eulvgl_ev_reg_t *target) {
+    eulvgl_ev_reg_t **cur = &g_state.ev_regs;
+    while (*cur) {
+        if (*cur == target) {
+            *cur = target->next;
+            free(target);
+            return;
+        }
+        cur = &(*cur)->next;
+    }
+}
+
+static void eulvgl_event_trampoline(lv_event_t *e) {
+    eulvgl_ev_reg_t *reg = (eulvgl_ev_reg_t *)lv_event_get_user_data(e);
+    if (!reg || !reg->active) {
+        return;
+    }
+    lv_event_code_t lv_code = lv_event_get_code(e);
+    int mapped = map_event_from_lv(lv_code);
+
+    if (reg->event_code == EULVGL_EVENT_ALL || map_event_to_lv(reg->event_code) == lv_code) {
+        int out_code = (mapped >= 0) ? mapped : (int)lv_code;
+        if (reg->use_queue) {
+            ev_q_push((uintptr_t)reg->obj, out_code, reg->user_data);
+        } else if (reg->cb) {
+            reg->cb((uintptr_t)reg->obj, out_code, reg->user_data);
+        }
+    }
+
+    if (lv_code == LV_EVENT_DELETE) {
+        reg->active = false;
+        eulvgl_remove_ev_reg_node(reg);
+    }
 }
 
 static void eulvgl_present(void) {
@@ -271,6 +509,24 @@ static int eulvgl_recreate_framebuffer(int width, int height) {
     return 0;
 }
 
+static uint32_t map_sdl_key(SDL_Keycode key) {
+    switch (key) {
+        case SDLK_RETURN:
+        case SDLK_KP_ENTER: return LV_KEY_ENTER;
+        case SDLK_BACKSPACE: return LV_KEY_BACKSPACE;
+        case SDLK_DELETE:    return LV_KEY_DEL;
+        case SDLK_ESCAPE:    return LV_KEY_ESC;
+        case SDLK_LEFT:      return LV_KEY_LEFT;
+        case SDLK_RIGHT:     return LV_KEY_RIGHT;
+        case SDLK_UP:        return LV_KEY_UP;
+        case SDLK_DOWN:      return LV_KEY_DOWN;
+        case SDLK_HOME:      return LV_KEY_HOME;
+        case SDLK_END:       return LV_KEY_END;
+        case SDLK_TAB:       return LV_KEY_NEXT;
+        default:             return 0;
+    }
+}
+
 static void eulvgl_handle_event(const SDL_Event *ev) {
     switch (ev->type) {
         case SDL_EVENT_QUIT:
@@ -301,6 +557,52 @@ static void eulvgl_handle_event(const SDL_Event *ev) {
             }
             break;
 
+        case SDL_EVENT_MOUSE_WHEEL:
+            if (ev->wheel.y > 0.0f) {
+                g_state.wheel_diff -= 1;
+            } else if (ev->wheel.y < 0.0f) {
+                g_state.wheel_diff += 1;
+            }
+            break;
+
+        case SDL_EVENT_KEY_DOWN: {
+            if (ev->key.key == SDLK_TAB && (ev->key.mod & SDL_KMOD_SHIFT)) {
+                key_q_push(LV_KEY_PREV, true);
+                key_q_push(LV_KEY_PREV, false);
+                break;
+            }
+            uint32_t lk = map_sdl_key(ev->key.key);
+            if (lk != 0) {
+                key_q_push(lk, true);
+            }
+            break;
+        }
+
+        case SDL_EVENT_KEY_UP: {
+            uint32_t lk = map_sdl_key(ev->key.key);
+            if (lk != 0) {
+                key_q_push(lk, false);
+            }
+            break;
+        }
+
+        case SDL_EVENT_TEXT_INPUT:
+            if (ev->text.text) {
+                const unsigned char *p = (const unsigned char *)ev->text.text;
+                while (*p) {
+                    uint32_t cp = *p++;
+                    if (cp >= 0x80U) {
+                        /* Forward UTF-8 byte sequence directly for single-char TextArea input. */
+                        key_q_push(cp, true);
+                        key_q_push(cp, false);
+                    } else if (cp >= 0x20U && cp <= 0x7EU) {
+                        key_q_push(cp, true);
+                        key_q_push(cp, false);
+                    }
+                }
+            }
+            break;
+
         case SDL_EVENT_WINDOW_RESIZED: {
             int nw = ev->window.data1;
             int nh = ev->window.data2;
@@ -325,7 +627,7 @@ static void eulvgl_handle_event(const SDL_Event *ev) {
 }
 
 /* ============================================================================
- * Public API
+ * Public API — Version & Diagnostics
  * ============================================================================ */
 
 EULVGL_API const char *eulvgl_version(void) {
@@ -343,9 +645,13 @@ EULVGL_API int eulvgl_sdl_version(void) {
 }
 
 EULVGL_API const char *eulvgl_last_error(void) {
-    const char *buf = eulvgl_err_buf();
-    return buf ? buf : "";
+    eulvgl_tls_t *t = eulvgl_tls();
+    return t ? t->err : "";
 }
+
+/* ============================================================================
+ * Public API — Lifecycle & Event-Driven Loop
+ * ============================================================================ */
 
 EULVGL_API int eulvgl_init(const char *title, int width, int height, int dark_mode) {
     eulvgl_clear_error();
@@ -359,6 +665,7 @@ EULVGL_API int eulvgl_init(const char *title, int width, int height, int dark_mo
     }
 
     memset(&g_state, 0, sizeof(g_state));
+    g_state.next_ev_reg_id = 1;
 
     if (!SDL_Init(SDL_INIT_VIDEO)) {
         eulvgl_set_error("SDL_Init(SDL_INIT_VIDEO) failed: %s", SDL_GetError());
@@ -381,6 +688,8 @@ EULVGL_API int eulvgl_init(const char *title, int width, int height, int dark_mo
         eulvgl_shutdown();
         return -1;
     }
+
+    SDL_StartTextInput(g_state.window);
 
     /* Renderer may be unavailable under some headless drivers; keep working with fb only. */
     g_state.renderer = SDL_CreateRenderer(g_state.window, NULL);
@@ -419,11 +728,26 @@ EULVGL_API int eulvgl_init(const char *title, int width, int height, int dark_mo
     );
     lv_display_set_theme(g_state.disp, theme);
 
+    g_state.default_group = lv_group_create();
+    if (g_state.default_group) {
+        lv_group_set_default(g_state.default_group);
+    }
+
     g_state.mouse_indev = lv_indev_create();
     if (g_state.mouse_indev) {
         lv_indev_set_type(g_state.mouse_indev, LV_INDEV_TYPE_POINTER);
         lv_indev_set_read_cb(g_state.mouse_indev, eulvgl_mouse_read_cb);
         lv_indev_set_display(g_state.mouse_indev, g_state.disp);
+    }
+
+    g_state.keypad_indev = lv_indev_create();
+    if (g_state.keypad_indev) {
+        lv_indev_set_type(g_state.keypad_indev, LV_INDEV_TYPE_KEYPAD);
+        lv_indev_set_read_cb(g_state.keypad_indev, eulvgl_keypad_read_cb);
+        lv_indev_set_display(g_state.keypad_indev, g_state.disp);
+        if (g_state.default_group) {
+            lv_indev_set_group(g_state.keypad_indev, g_state.default_group);
+        }
     }
 
     WAKE_LOCK();
@@ -478,6 +802,42 @@ EULVGL_API int eulvgl_wake(void) {
     return 0;
 }
 
+EULVGL_API void eulvgl_request_quit(void) {
+    WAKE_LOCK();
+    atomic_store_explicit(&g_running, 0, memory_order_release);
+    WAKE_UNLOCK();
+}
+
+EULVGL_API int eulvgl_is_running(void) {
+    return atomic_load_explicit(&g_running, memory_order_acquire) ? 1 : 0;
+}
+
+EULVGL_API int eulvgl_window_width(void) {
+    return g_state.width;
+}
+
+EULVGL_API int eulvgl_window_height(void) {
+    return g_state.height;
+}
+
+EULVGL_API void eulvgl_set_window_title(const char *title) {
+    if (g_state.window && title) {
+        SDL_SetWindowTitle(g_state.window, title);
+    }
+}
+
+EULVGL_API void eulvgl_set_theme(int dark_mode, uint32_t primary_rgb, uint32_t secondary_rgb) {
+    if (!g_state.lvgl_inited || !g_state.disp) {
+        return;
+    }
+    lv_color_t prim = primary_rgb ? lv_color_hex(primary_rgb) : lv_palette_main(LV_PALETTE_BLUE);
+    lv_color_t sec  = secondary_rgb ? lv_color_hex(secondary_rgb) : lv_palette_main(LV_PALETTE_TEAL);
+    lv_theme_t *theme = lv_theme_default_init(g_state.disp, prim, sec, dark_mode != 0, LV_FONT_DEFAULT);
+    lv_display_set_theme(g_state.disp, theme);
+    lv_obj_invalidate(lv_screen_active());
+    g_state.dirty = true;
+}
+
 EULVGL_API void eulvgl_shutdown(void) {
     /* RISK-061: stop accepting wake pushes BEFORE SDL_Quit(). */
     WAKE_LOCK();
@@ -485,11 +845,20 @@ EULVGL_API void eulvgl_shutdown(void) {
     g_wake_event_type = 0;
     WAKE_UNLOCK();
 
+    /* Free any remaining event registrations before lv_deinit(). */
+    while (g_state.ev_regs) {
+        eulvgl_ev_reg_t *next = g_state.ev_regs->next;
+        free(g_state.ev_regs);
+        g_state.ev_regs = next;
+    }
+
     if (g_state.lvgl_inited) {
         lv_deinit();
         g_state.lvgl_inited = false;
         g_state.disp = NULL;
         g_state.mouse_indev = NULL;
+        g_state.keypad_indev = NULL;
+        g_state.default_group = NULL;
     }
     if (g_state.texture) {
         SDL_DestroyTexture(g_state.texture);
@@ -500,6 +869,7 @@ EULVGL_API void eulvgl_shutdown(void) {
         g_state.renderer = NULL;
     }
     if (g_state.window) {
+        SDL_StopTextInput(g_state.window);
         SDL_DestroyWindow(g_state.window);
         g_state.window = NULL;
     }
@@ -514,40 +884,193 @@ EULVGL_API void eulvgl_shutdown(void) {
     g_state.width = 0;
     g_state.height = 0;
     g_state.dirty = false;
+    g_state.ev_q_head = 0;
+    g_state.ev_q_tail = 0;
+    g_state.key_q_head = 0;
+    g_state.key_q_tail = 0;
 }
 
 /* ============================================================================
- * Minimal Widget Primitives (Phase 1)
+ * Public API — Screens, Containers & Generic Object Ops
  * ============================================================================ */
 
 EULVGL_API uintptr_t eulvgl_screen_active(void) {
+    return g_state.lvgl_inited ? (uintptr_t)lv_screen_active() : 0;
+}
+
+EULVGL_API uintptr_t eulvgl_screen_create(void) {
+    return g_state.lvgl_inited ? (uintptr_t)lv_obj_create(NULL) : 0;
+}
+
+EULVGL_API void eulvgl_screen_load(uintptr_t scr) {
+    if (g_state.lvgl_inited && scr) {
+        lv_screen_load((lv_obj_t *)scr);
+    }
+}
+
+EULVGL_API uintptr_t eulvgl_obj_create(uintptr_t parent) {
     if (!g_state.lvgl_inited) {
         return 0;
     }
-    return (uintptr_t)lv_screen_active();
+    return (uintptr_t)lv_obj_create(resolve_parent(parent));
 }
 
+EULVGL_API uintptr_t eulvgl_panel_create(uintptr_t parent) {
+    if (!g_state.lvgl_inited) {
+        return 0;
+    }
+    lv_obj_t *panel = lv_obj_create(resolve_parent(parent));
+    if (!panel) {
+        return 0;
+    }
+    lv_obj_set_style_bg_opa(panel, LV_OPA_TRANSP, 0);
+    lv_obj_set_style_border_width(panel, 0, 0);
+    lv_obj_set_style_pad_all(panel, 0, 0);
+    lv_obj_set_style_radius(panel, 0, 0);
+    return (uintptr_t)panel;
+}
+
+EULVGL_API void eulvgl_obj_delete(uintptr_t obj) {
+    if (obj) {
+        lv_obj_delete((lv_obj_t *)obj);
+    }
+}
+
+EULVGL_API void eulvgl_obj_clean(uintptr_t obj) {
+    if (obj) {
+        lv_obj_clean((lv_obj_t *)obj);
+    }
+}
+
+EULVGL_API void eulvgl_obj_set_enabled(uintptr_t obj, int enabled) {
+    if (!obj) {
+        return;
+    }
+    if (enabled) {
+        lv_obj_remove_state((lv_obj_t *)obj, LV_STATE_DISABLED);
+    } else {
+        lv_obj_add_state((lv_obj_t *)obj, LV_STATE_DISABLED);
+    }
+}
+
+EULVGL_API int eulvgl_obj_is_enabled(uintptr_t obj) {
+    return (obj && !lv_obj_has_state((lv_obj_t *)obj, LV_STATE_DISABLED)) ? 1 : 0;
+}
+
+EULVGL_API void eulvgl_obj_set_visible(uintptr_t obj, int visible) {
+    if (obj) {
+        lv_obj_set_hidden((lv_obj_t *)obj, visible == 0);
+    }
+}
+
+EULVGL_API int eulvgl_obj_is_visible(uintptr_t obj) {
+    return (obj && !lv_obj_is_hidden((lv_obj_t *)obj)) ? 1 : 0;
+}
+
+EULVGL_API void eulvgl_obj_set_checked(uintptr_t obj, int checked) {
+    if (!obj) {
+        return;
+    }
+    if (checked) {
+        lv_obj_add_state((lv_obj_t *)obj, LV_STATE_CHECKED);
+    } else {
+        lv_obj_remove_state((lv_obj_t *)obj, LV_STATE_CHECKED);
+    }
+}
+
+EULVGL_API int eulvgl_obj_is_checked(uintptr_t obj) {
+    return (obj && lv_obj_has_state((lv_obj_t *)obj, LV_STATE_CHECKED)) ? 1 : 0;
+}
+
+EULVGL_API void eulvgl_obj_set_clickable(uintptr_t obj, int clickable) {
+    if (obj) {
+        lv_obj_set_clickable((lv_obj_t *)obj, clickable != 0);
+    }
+}
+
+EULVGL_API void eulvgl_obj_set_scrollable(uintptr_t obj, int scrollable) {
+    if (obj) {
+        lv_obj_set_scrollable((lv_obj_t *)obj, scrollable != 0);
+    }
+}
+
+EULVGL_API uint32_t eulvgl_obj_get_child_count(uintptr_t obj) {
+    return obj ? lv_obj_get_child_count((lv_obj_t *)obj) : 0;
+}
+
+EULVGL_API uintptr_t eulvgl_obj_get_child(uintptr_t obj, int index) {
+    return obj ? (uintptr_t)lv_obj_get_child((lv_obj_t *)obj, (int32_t)index) : 0;
+}
+
+EULVGL_API void eulvgl_group_add(uintptr_t obj) {
+    if (obj && g_state.default_group) {
+        lv_group_add_obj(g_state.default_group, (lv_obj_t *)obj);
+    }
+}
+
+EULVGL_API void eulvgl_focus_next(void) {
+    if (g_state.default_group) {
+        lv_group_focus_next(g_state.default_group);
+    }
+}
+
+EULVGL_API void eulvgl_focus_prev(void) {
+    if (g_state.default_group) {
+        lv_group_focus_prev(g_state.default_group);
+    }
+}
+
+/* ============================================================================
+ * Public API — Widgets
+ * ============================================================================ */
+
+/* Label */
 EULVGL_API uintptr_t eulvgl_label_create(uintptr_t parent, const char *text) {
     if (!g_state.lvgl_inited) {
         return 0;
     }
-    lv_obj_t *p = parent ? (lv_obj_t *)parent : lv_screen_active();
-    lv_obj_t *lbl = lv_label_create(p);
-    if (!lbl) {
-        return 0;
-    }
-    if (text) {
+    lv_obj_t *lbl = lv_label_create(resolve_parent(parent));
+    if (lbl && text) {
         lv_label_set_text(lbl, text);
     }
     return (uintptr_t)lbl;
 }
 
+EULVGL_API void eulvgl_label_set_text(uintptr_t label, const char *text) {
+    if (label && text) {
+        lv_label_set_text((lv_obj_t *)label, text);
+    }
+}
+
+EULVGL_API const char *eulvgl_label_get_text(uintptr_t label) {
+    if (!label) {
+        return "";
+    }
+    const char *s = lv_label_get_text((lv_obj_t *)label);
+    return s ? s : "";
+}
+
+EULVGL_API void eulvgl_label_set_long_mode(uintptr_t label, int mode) {
+    if (!label) {
+        return;
+    }
+    lv_label_long_mode_t lm = LV_LABEL_LONG_MODE_WRAP;
+    switch (mode) {
+        case EULVGL_LABEL_LONG_DOTS:        lm = LV_LABEL_LONG_MODE_DOTS; break;
+        case EULVGL_LABEL_LONG_SCROLL:      lm = LV_LABEL_LONG_MODE_SCROLL; break;
+        case EULVGL_LABEL_LONG_SCROLL_CIRC: lm = LV_LABEL_LONG_MODE_SCROLL_CIRCULAR; break;
+        case EULVGL_LABEL_LONG_CLIP:        lm = LV_LABEL_LONG_MODE_CLIP; break;
+        default:                            lm = LV_LABEL_LONG_MODE_WRAP; break;
+    }
+    lv_label_set_long_mode((lv_obj_t *)label, lm);
+}
+
+/* Button */
 EULVGL_API uintptr_t eulvgl_button_create(uintptr_t parent, const char *text) {
     if (!g_state.lvgl_inited) {
         return 0;
     }
-    lv_obj_t *p = parent ? (lv_obj_t *)parent : lv_screen_active();
-    lv_obj_t *btn = lv_button_create(p);
+    lv_obj_t *btn = lv_button_create(resolve_parent(parent));
     if (!btn) {
         return 0;
     }
@@ -561,14 +1084,756 @@ EULVGL_API uintptr_t eulvgl_button_create(uintptr_t parent, const char *text) {
     return (uintptr_t)btn;
 }
 
-EULVGL_API void eulvgl_obj_center(uintptr_t obj) {
-    if (obj) {
-        lv_obj_center((lv_obj_t *)obj);
+EULVGL_API void eulvgl_button_set_text(uintptr_t btn, const char *text) {
+    if (!btn || !text) {
+        return;
     }
+    lv_obj_t *lbl = find_button_label((lv_obj_t *)btn);
+    if (!lbl) {
+        lbl = lv_label_create((lv_obj_t *)btn);
+        if (!lbl) {
+            return;
+        }
+        lv_obj_center(lbl);
+    }
+    lv_label_set_text(lbl, text);
+}
+
+EULVGL_API const char *eulvgl_button_get_text(uintptr_t btn) {
+    lv_obj_t *lbl = find_button_label((lv_obj_t *)btn);
+    if (!lbl) {
+        return "";
+    }
+    const char *s = lv_label_get_text(lbl);
+    return s ? s : "";
+}
+
+/* TextArea */
+EULVGL_API uintptr_t eulvgl_textarea_create(uintptr_t parent, const char *placeholder, int one_line) {
+    if (!g_state.lvgl_inited) {
+        return 0;
+    }
+    lv_obj_t *ta = lv_textarea_create(resolve_parent(parent));
+    if (!ta) {
+        return 0;
+    }
+    lv_textarea_set_one_line(ta, one_line != 0);
+    if (placeholder) {
+        lv_textarea_set_placeholder_text(ta, placeholder);
+    }
+    return (uintptr_t)ta;
+}
+
+EULVGL_API void eulvgl_textarea_set_text(uintptr_t ta, const char *text) {
+    if (ta && text) {
+        lv_textarea_set_text((lv_obj_t *)ta, text);
+    }
+}
+
+EULVGL_API const char *eulvgl_textarea_get_text(uintptr_t ta) {
+    if (!ta) {
+        return "";
+    }
+    const char *s = lv_textarea_get_text((lv_obj_t *)ta);
+    return s ? s : "";
+}
+
+EULVGL_API void eulvgl_textarea_set_placeholder(uintptr_t ta, const char *placeholder) {
+    if (ta && placeholder) {
+        lv_textarea_set_placeholder_text((lv_obj_t *)ta, placeholder);
+    }
+}
+
+EULVGL_API void eulvgl_textarea_set_password_mode(uintptr_t ta, int enabled) {
+    if (ta) {
+        lv_textarea_set_password_mode((lv_obj_t *)ta, enabled != 0);
+    }
+}
+
+EULVGL_API void eulvgl_textarea_set_max_length(uintptr_t ta, uint32_t max_len) {
+    if (ta) {
+        lv_textarea_set_max_length((lv_obj_t *)ta, max_len);
+    }
+}
+
+EULVGL_API void eulvgl_textarea_set_accepted_chars(uintptr_t ta, const char *chars) {
+    if (ta && chars) {
+        lv_textarea_set_accepted_chars((lv_obj_t *)ta, chars);
+    }
+}
+
+/* Checkbox */
+EULVGL_API uintptr_t eulvgl_checkbox_create(uintptr_t parent, const char *text) {
+    if (!g_state.lvgl_inited) {
+        return 0;
+    }
+    lv_obj_t *cb = lv_checkbox_create(resolve_parent(parent));
+    if (cb && text) {
+        lv_checkbox_set_text(cb, text);
+    }
+    return (uintptr_t)cb;
+}
+
+EULVGL_API void eulvgl_checkbox_set_text(uintptr_t cb, const char *text) {
+    if (cb && text) {
+        lv_checkbox_set_text((lv_obj_t *)cb, text);
+    }
+}
+
+EULVGL_API int eulvgl_checkbox_is_checked(uintptr_t cb) {
+    return eulvgl_obj_is_checked(cb);
+}
+
+EULVGL_API void eulvgl_checkbox_set_checked(uintptr_t cb, int checked) {
+    eulvgl_obj_set_checked(cb, checked);
+}
+
+/* Switch */
+EULVGL_API uintptr_t eulvgl_switch_create(uintptr_t parent) {
+    return g_state.lvgl_inited ? (uintptr_t)lv_switch_create(resolve_parent(parent)) : 0;
+}
+
+EULVGL_API int eulvgl_switch_is_checked(uintptr_t sw) {
+    return eulvgl_obj_is_checked(sw);
+}
+
+EULVGL_API void eulvgl_switch_set_checked(uintptr_t sw, int checked) {
+    eulvgl_obj_set_checked(sw, checked);
+}
+
+/* Slider */
+EULVGL_API uintptr_t eulvgl_slider_create(uintptr_t parent, int min_val, int max_val, int val) {
+    if (!g_state.lvgl_inited) {
+        return 0;
+    }
+    lv_obj_t *sl = lv_slider_create(resolve_parent(parent));
+    if (!sl) {
+        return 0;
+    }
+    lv_slider_set_range(sl, (int32_t)min_val, (int32_t)max_val);
+    lv_slider_set_value(sl, (int32_t)val, LV_ANIM_OFF);
+    return (uintptr_t)sl;
+}
+
+EULVGL_API void eulvgl_slider_set_value(uintptr_t slider, int val, int anim) {
+    if (slider) {
+        lv_slider_set_value((lv_obj_t *)slider, (int32_t)val, anim ? LV_ANIM_ON : LV_ANIM_OFF);
+    }
+}
+
+EULVGL_API int eulvgl_slider_get_value(uintptr_t slider) {
+    return slider ? (int)lv_slider_get_value((lv_obj_t *)slider) : 0;
+}
+
+EULVGL_API void eulvgl_slider_set_range(uintptr_t slider, int min_val, int max_val) {
+    if (slider) {
+        lv_slider_set_range((lv_obj_t *)slider, (int32_t)min_val, (int32_t)max_val);
+    }
+}
+
+/* Bar */
+EULVGL_API uintptr_t eulvgl_bar_create(uintptr_t parent, int min_val, int max_val, int val) {
+    if (!g_state.lvgl_inited) {
+        return 0;
+    }
+    lv_obj_t *bar = lv_bar_create(resolve_parent(parent));
+    if (!bar) {
+        return 0;
+    }
+    lv_bar_set_range(bar, (int32_t)min_val, (int32_t)max_val);
+    lv_bar_set_value(bar, (int32_t)val, LV_ANIM_OFF);
+    return (uintptr_t)bar;
+}
+
+EULVGL_API void eulvgl_bar_set_value(uintptr_t bar, int val, int anim) {
+    if (bar) {
+        lv_bar_set_value((lv_obj_t *)bar, (int32_t)val, anim ? LV_ANIM_ON : LV_ANIM_OFF);
+    }
+}
+
+EULVGL_API int eulvgl_bar_get_value(uintptr_t bar) {
+    return bar ? (int)lv_bar_get_value((lv_obj_t *)bar) : 0;
+}
+
+EULVGL_API void eulvgl_bar_set_range(uintptr_t bar, int min_val, int max_val) {
+    if (bar) {
+        lv_bar_set_range((lv_obj_t *)bar, (int32_t)min_val, (int32_t)max_val);
+    }
+}
+
+/* Dropdown */
+EULVGL_API uintptr_t eulvgl_dropdown_create(uintptr_t parent, const char *options_newline) {
+    if (!g_state.lvgl_inited) {
+        return 0;
+    }
+    lv_obj_t *dd = lv_dropdown_create(resolve_parent(parent));
+    if (dd && options_newline) {
+        lv_dropdown_set_options(dd, options_newline);
+    }
+    return (uintptr_t)dd;
+}
+
+EULVGL_API void eulvgl_dropdown_set_options(uintptr_t dd, const char *options_newline) {
+    if (dd && options_newline) {
+        lv_dropdown_set_options((lv_obj_t *)dd, options_newline);
+    }
+}
+
+EULVGL_API void eulvgl_dropdown_set_selected(uintptr_t dd, uint32_t index) {
+    if (dd) {
+        lv_dropdown_set_selected((lv_obj_t *)dd, index);
+    }
+}
+
+EULVGL_API uint32_t eulvgl_dropdown_get_selected(uintptr_t dd) {
+    return dd ? lv_dropdown_get_selected((lv_obj_t *)dd) : 0;
+}
+
+EULVGL_API const char *eulvgl_dropdown_get_selected_text(uintptr_t dd) {
+    eulvgl_tls_t *t = eulvgl_tls();
+    if (!dd || !t) {
+        return "";
+    }
+    t->str[0] = '\0';
+    lv_dropdown_get_selected_str((lv_obj_t *)dd, t->str, sizeof(t->str));
+    return t->str;
+}
+
+/* List (implemented on a scrollable flex column; lv_list is deprecated in LVGL 9.6) */
+EULVGL_API uintptr_t eulvgl_list_create(uintptr_t parent) {
+    if (!g_state.lvgl_inited) {
+        return 0;
+    }
+    lv_obj_t *list = lv_obj_create(resolve_parent(parent));
+    if (!list) {
+        return 0;
+    }
+    lv_obj_set_flex_flow(list, LV_FLEX_FLOW_COLUMN);
+    lv_obj_set_flex_align(list, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_START);
+    lv_obj_set_style_pad_all(list, 6, 0);
+    lv_obj_set_style_pad_row(list, 4, 0);
+    lv_obj_set_scrollable(list, true);
+    return (uintptr_t)list;
+}
+
+EULVGL_API uintptr_t eulvgl_list_add_text(uintptr_t list, const char *text) {
+    if (!list || !text) {
+        return 0;
+    }
+    lv_obj_t *lbl = lv_label_create((lv_obj_t *)list);
+    if (!lbl) {
+        return 0;
+    }
+    lv_obj_set_width(lbl, LV_PCT(100));
+    lv_obj_set_style_pad_top(lbl, 6, 0);
+    lv_obj_set_style_pad_bottom(lbl, 2, 0);
+    lv_obj_set_style_pad_left(lbl, 6, 0);
+    lv_label_set_text(lbl, text);
+    return (uintptr_t)lbl;
+}
+
+EULVGL_API uintptr_t eulvgl_list_add_button(uintptr_t list, const char *text) {
+    if (!list || !text) {
+        return 0;
+    }
+    lv_obj_t *btn = lv_button_create((lv_obj_t *)list);
+    if (!btn) {
+        return 0;
+    }
+    lv_obj_set_width(btn, LV_PCT(100));
+    lv_obj_set_style_pad_all(btn, 8, 0);
+    lv_obj_t *lbl = lv_label_create(btn);
+    if (lbl) {
+        lv_label_set_text(lbl, text);
+        lv_obj_align(lbl, LV_ALIGN_LEFT_MID, 0, 0);
+    }
+    return (uintptr_t)btn;
+}
+
+EULVGL_API const char *eulvgl_list_get_button_text(uintptr_t list, uintptr_t btn) {
+    (void)list;
+    return eulvgl_button_get_text(btn);
+}
+
+/* Table */
+EULVGL_API uintptr_t eulvgl_table_create(uintptr_t parent, uint32_t rows, uint32_t cols) {
+    if (!g_state.lvgl_inited) {
+        return 0;
+    }
+    lv_obj_t *tbl = lv_table_create(resolve_parent(parent));
+    if (!tbl) {
+        return 0;
+    }
+    if (rows > 0) lv_table_set_row_count(tbl, rows);
+    if (cols > 0) lv_table_set_column_count(tbl, cols);
+    return (uintptr_t)tbl;
+}
+
+EULVGL_API void eulvgl_table_set_size(uintptr_t table, uint32_t rows, uint32_t cols) {
+    if (!table) {
+        return;
+    }
+    lv_table_set_row_count((lv_obj_t *)table, rows);
+    lv_table_set_column_count((lv_obj_t *)table, cols);
+}
+
+EULVGL_API void eulvgl_table_set_cell(uintptr_t table, uint32_t row, uint32_t col, const char *text) {
+    if (table && text) {
+        lv_table_set_cell_value((lv_obj_t *)table, row, col, text);
+    }
+}
+
+EULVGL_API const char *eulvgl_table_get_cell(uintptr_t table, uint32_t row, uint32_t col) {
+    if (!table) {
+        return "";
+    }
+    const char *s = lv_table_get_cell_value((lv_obj_t *)table, row, col);
+    return s ? s : "";
+}
+
+EULVGL_API void eulvgl_table_set_col_width(uintptr_t table, uint32_t col, int width) {
+    if (table) {
+        lv_table_set_column_width((lv_obj_t *)table, col, (int32_t)width);
+    }
+}
+
+/* Chart */
+EULVGL_API uintptr_t eulvgl_chart_create(uintptr_t parent, int chart_type, uint32_t point_count) {
+    if (!g_state.lvgl_inited) {
+        return 0;
+    }
+    lv_obj_t *chart = lv_chart_create(resolve_parent(parent));
+    if (!chart) {
+        return 0;
+    }
+    lv_chart_type_t lt = LV_CHART_TYPE_LINE;
+    switch (chart_type) {
+        case EULVGL_CHART_TYPE_NONE:    lt = LV_CHART_TYPE_NONE; break;
+        case EULVGL_CHART_TYPE_BAR:     lt = LV_CHART_TYPE_BAR; break;
+        case EULVGL_CHART_TYPE_SCATTER: lt = LV_CHART_TYPE_SCATTER; break;
+        default:                        lt = LV_CHART_TYPE_LINE; break;
+    }
+    lv_chart_set_type(chart, lt);
+    if (point_count > 0) {
+        lv_chart_set_point_count(chart, point_count);
+    }
+    return (uintptr_t)chart;
+}
+
+EULVGL_API void eulvgl_chart_set_range(uintptr_t chart, int min_val, int max_val) {
+    if (chart) {
+        lv_chart_set_axis_range((lv_obj_t *)chart, LV_CHART_AXIS_PRIMARY_Y, (int32_t)min_val, (int32_t)max_val);
+    }
+}
+
+EULVGL_API uintptr_t eulvgl_chart_add_series(uintptr_t chart, uint32_t color_rgb) {
+    if (!chart) {
+        return 0;
+    }
+    return (uintptr_t)lv_chart_add_series((lv_obj_t *)chart, lv_color_hex(color_rgb), LV_CHART_AXIS_PRIMARY_Y);
+}
+
+EULVGL_API void eulvgl_chart_set_next_value(uintptr_t chart, uintptr_t series, int value) {
+    if (chart && series) {
+        lv_chart_set_next_value((lv_obj_t *)chart, (lv_chart_series_t *)series, (int32_t)value);
+    }
+}
+
+EULVGL_API void eulvgl_chart_refresh(uintptr_t chart) {
+    if (chart) {
+        lv_chart_refresh((lv_obj_t *)chart);
+    }
+}
+
+/* TabView */
+EULVGL_API uintptr_t eulvgl_tabview_create(uintptr_t parent) {
+    return g_state.lvgl_inited ? (uintptr_t)lv_tabview_create(resolve_parent(parent)) : 0;
+}
+
+EULVGL_API uintptr_t eulvgl_tabview_add_tab(uintptr_t tv, const char *name) {
+    return (tv && name) ? (uintptr_t)lv_tabview_add_tab((lv_obj_t *)tv, name) : 0;
+}
+
+EULVGL_API void eulvgl_tabview_set_active(uintptr_t tv, uint32_t index, int anim) {
+    if (tv) {
+        lv_tabview_set_active((lv_obj_t *)tv, index, anim ? LV_ANIM_ON : LV_ANIM_OFF);
+    }
+}
+
+EULVGL_API uint32_t eulvgl_tabview_get_active(uintptr_t tv) {
+    return tv ? lv_tabview_get_tab_active((lv_obj_t *)tv) : 0;
+}
+
+/* MsgBox */
+EULVGL_API uintptr_t eulvgl_msgbox_create(const char *title, const char *body, int add_close_btn) {
+    if (!g_state.lvgl_inited) {
+        return 0;
+    }
+    lv_obj_t *mb = lv_msgbox_create(NULL);
+    if (!mb) {
+        return 0;
+    }
+    if (title) {
+        lv_msgbox_add_title(mb, title);
+    }
+    if (body) {
+        lv_msgbox_add_text(mb, body);
+    }
+    if (add_close_btn) {
+        lv_msgbox_add_close_button(mb);
+    }
+    return (uintptr_t)mb;
+}
+
+EULVGL_API uintptr_t eulvgl_msgbox_add_button(uintptr_t mbox, const char *text) {
+    return (mbox && text) ? (uintptr_t)lv_msgbox_add_footer_button((lv_obj_t *)mbox, text) : 0;
+}
+
+EULVGL_API void eulvgl_msgbox_close(uintptr_t mbox) {
+    if (mbox) {
+        lv_msgbox_close((lv_obj_t *)mbox);
+    }
+}
+
+/* Spinner & Arc */
+EULVGL_API uintptr_t eulvgl_spinner_create(uintptr_t parent, uint32_t spin_time_ms, uint32_t arc_deg) {
+    if (!g_state.lvgl_inited) {
+        return 0;
+    }
+    lv_obj_t *sp = lv_spinner_create(resolve_parent(parent));
+    if (sp && spin_time_ms > 0) {
+        lv_spinner_set_anim_params(sp, spin_time_ms, arc_deg > 0 ? arc_deg : 60U);
+    }
+    return (uintptr_t)sp;
+}
+
+EULVGL_API uintptr_t eulvgl_arc_create(uintptr_t parent, int min_val, int max_val, int val) {
+    if (!g_state.lvgl_inited) {
+        return 0;
+    }
+    lv_obj_t *arc = lv_arc_create(resolve_parent(parent));
+    if (!arc) {
+        return 0;
+    }
+    lv_arc_set_range(arc, (int32_t)min_val, (int32_t)max_val);
+    lv_arc_set_value(arc, (int32_t)val);
+    return (uintptr_t)arc;
+}
+
+EULVGL_API void eulvgl_arc_set_value(uintptr_t arc, int val) {
+    if (arc) {
+        lv_arc_set_value((lv_obj_t *)arc, (int32_t)val);
+    }
+}
+
+EULVGL_API int eulvgl_arc_get_value(uintptr_t arc) {
+    return arc ? (int)lv_arc_get_value((lv_obj_t *)arc) : 0;
+}
+
+/* ============================================================================
+ * Public API — Geometry, Flexbox & Grid Layout
+ * ============================================================================ */
+
+EULVGL_API int eulvgl_size_percent(int pct) {
+    return (int)LV_PCT(pct);
+}
+
+EULVGL_API int eulvgl_size_content(void) {
+    return (int)LV_SIZE_CONTENT;
+}
+
+EULVGL_API int eulvgl_grid_fr(int weight) {
+    return (int)LV_GRID_FR(weight);
+}
+
+EULVGL_API int eulvgl_grid_content(void) {
+    return (int)LV_GRID_CONTENT;
+}
+
+EULVGL_API void eulvgl_obj_set_size(uintptr_t obj, int w, int h) {
+    if (obj) {
+        lv_obj_set_size((lv_obj_t *)obj, (int32_t)w, (int32_t)h);
+    }
+}
+
+EULVGL_API void eulvgl_obj_set_width(uintptr_t obj, int w) {
+    if (obj) {
+        lv_obj_set_width((lv_obj_t *)obj, (int32_t)w);
+    }
+}
+
+EULVGL_API void eulvgl_obj_set_height(uintptr_t obj, int h) {
+    if (obj) {
+        lv_obj_set_height((lv_obj_t *)obj, (int32_t)h);
+    }
+}
+
+EULVGL_API int eulvgl_obj_get_width(uintptr_t obj) {
+    return obj ? (int)lv_obj_get_width((lv_obj_t *)obj) : 0;
+}
+
+EULVGL_API int eulvgl_obj_get_height(uintptr_t obj) {
+    return obj ? (int)lv_obj_get_height((lv_obj_t *)obj) : 0;
+}
+
+EULVGL_API int eulvgl_obj_get_x(uintptr_t obj) {
+    return obj ? (int)lv_obj_get_x((lv_obj_t *)obj) : 0;
+}
+
+EULVGL_API int eulvgl_obj_get_y(uintptr_t obj) {
+    return obj ? (int)lv_obj_get_y((lv_obj_t *)obj) : 0;
 }
 
 EULVGL_API void eulvgl_obj_set_pos(uintptr_t obj, int x, int y) {
     if (obj) {
         lv_obj_set_pos((lv_obj_t *)obj, (int32_t)x, (int32_t)y);
     }
+}
+
+EULVGL_API void eulvgl_obj_center(uintptr_t obj) {
+    if (obj) {
+        lv_obj_center((lv_obj_t *)obj);
+    }
+}
+
+EULVGL_API void eulvgl_obj_align(uintptr_t obj, int align, int x_ofs, int y_ofs) {
+    if (obj) {
+        lv_obj_align((lv_obj_t *)obj, map_align(align), (int32_t)x_ofs, (int32_t)y_ofs);
+    }
+}
+
+EULVGL_API void eulvgl_obj_set_flex_flow(uintptr_t obj, int flow) {
+    if (!obj) {
+        return;
+    }
+    lv_flex_flow_t ff = LV_FLEX_FLOW_ROW;
+    switch (flow) {
+        case EULVGL_FLEX_COLUMN:      ff = LV_FLEX_FLOW_COLUMN; break;
+        case EULVGL_FLEX_ROW_WRAP:    ff = LV_FLEX_FLOW_ROW_WRAP; break;
+        case EULVGL_FLEX_COLUMN_WRAP: ff = LV_FLEX_FLOW_COLUMN_WRAP; break;
+        default:                      ff = LV_FLEX_FLOW_ROW; break;
+    }
+    lv_obj_set_flex_flow((lv_obj_t *)obj, ff);
+}
+
+EULVGL_API void eulvgl_obj_set_flex_align(uintptr_t obj, int main_place, int cross_place, int track_cross) {
+    if (obj) {
+        lv_obj_set_flex_align((lv_obj_t *)obj,
+                              map_flex_align(main_place),
+                              map_flex_align(cross_place),
+                              map_flex_align(track_cross));
+    }
+}
+
+EULVGL_API void eulvgl_obj_set_flex_grow(uintptr_t obj, int grow) {
+    if (obj) {
+        lv_obj_set_flex_grow((lv_obj_t *)obj, (uint8_t)(grow < 0 ? 0 : (grow > 255 ? 255 : grow)));
+    }
+}
+
+EULVGL_API int eulvgl_obj_set_grid(uintptr_t obj, const int32_t *col_dsc, int col_count,
+                                   const int32_t *row_dsc, int row_count) {
+    if (!obj || !col_dsc || col_count <= 0 || !row_dsc || row_count <= 0) {
+        return -1;
+    }
+    eulvgl_grid_data_t *gd = (eulvgl_grid_data_t *)calloc(1, sizeof(eulvgl_grid_data_t));
+    if (!gd) {
+        return -1;
+    }
+    gd->col_dsc = (int32_t *)malloc(((size_t)col_count + 1U) * sizeof(int32_t));
+    gd->row_dsc = (int32_t *)malloc(((size_t)row_count + 1U) * sizeof(int32_t));
+    if (!gd->col_dsc || !gd->row_dsc) {
+        free(gd->col_dsc);
+        free(gd->row_dsc);
+        free(gd);
+        return -1;
+    }
+    memcpy(gd->col_dsc, col_dsc, (size_t)col_count * sizeof(int32_t));
+    gd->col_dsc[col_count] = LV_GRID_TEMPLATE_LAST;
+    memcpy(gd->row_dsc, row_dsc, (size_t)row_count * sizeof(int32_t));
+    gd->row_dsc[row_count] = LV_GRID_TEMPLATE_LAST;
+
+    lv_obj_set_grid_dsc_array((lv_obj_t *)obj, gd->col_dsc, gd->row_dsc);
+    lv_obj_add_event_cb((lv_obj_t *)obj, eulvgl_grid_delete_cb, LV_EVENT_DELETE, gd);
+    return 0;
+}
+
+EULVGL_API void eulvgl_obj_set_grid_cell(uintptr_t obj, int col_align, int col_pos, int col_span,
+                                         int row_align, int row_pos, int row_span) {
+    if (obj) {
+        lv_obj_set_grid_cell((lv_obj_t *)obj,
+                             map_grid_align(col_align), (int32_t)col_pos, (int32_t)col_span,
+                             map_grid_align(row_align), (int32_t)row_pos, (int32_t)row_span);
+    }
+}
+
+/* ============================================================================
+ * Public API — Styling
+ * ============================================================================ */
+
+EULVGL_API void eulvgl_obj_set_pad_all(uintptr_t obj, int pad) {
+    if (obj) {
+        lv_obj_set_style_pad_all((lv_obj_t *)obj, (int32_t)pad, 0);
+    }
+}
+
+EULVGL_API void eulvgl_obj_set_pad(uintptr_t obj, int top, int right, int bottom, int left) {
+    if (obj) {
+        lv_obj_set_style_pad_top((lv_obj_t *)obj, (int32_t)top, 0);
+        lv_obj_set_style_pad_right((lv_obj_t *)obj, (int32_t)right, 0);
+        lv_obj_set_style_pad_bottom((lv_obj_t *)obj, (int32_t)bottom, 0);
+        lv_obj_set_style_pad_left((lv_obj_t *)obj, (int32_t)left, 0);
+    }
+}
+
+EULVGL_API void eulvgl_obj_set_pad_gap(uintptr_t obj, int row_gap, int col_gap) {
+    if (obj) {
+        lv_obj_set_style_pad_row((lv_obj_t *)obj, (int32_t)row_gap, 0);
+        lv_obj_set_style_pad_column((lv_obj_t *)obj, (int32_t)col_gap, 0);
+    }
+}
+
+EULVGL_API void eulvgl_obj_set_margin_all(uintptr_t obj, int margin) {
+    if (obj) {
+        lv_obj_set_style_margin_all((lv_obj_t *)obj, (int32_t)margin, 0);
+    }
+}
+
+EULVGL_API void eulvgl_obj_set_margin(uintptr_t obj, int top, int right, int bottom, int left) {
+    if (obj) {
+        lv_obj_set_style_margin_top((lv_obj_t *)obj, (int32_t)top, 0);
+        lv_obj_set_style_margin_right((lv_obj_t *)obj, (int32_t)right, 0);
+        lv_obj_set_style_margin_bottom((lv_obj_t *)obj, (int32_t)bottom, 0);
+        lv_obj_set_style_margin_left((lv_obj_t *)obj, (int32_t)left, 0);
+    }
+}
+
+EULVGL_API void eulvgl_obj_set_bg_color(uintptr_t obj, uint32_t rgb, int opa) {
+    if (obj) {
+        lv_obj_set_style_bg_color((lv_obj_t *)obj, lv_color_hex(rgb), 0);
+        lv_obj_set_style_bg_opa((lv_obj_t *)obj, (lv_opa_t)(opa < 0 ? 0 : (opa > 255 ? 255 : opa)), 0);
+    }
+}
+
+EULVGL_API void eulvgl_obj_set_text_color(uintptr_t obj, uint32_t rgb) {
+    if (obj) {
+        lv_obj_set_style_text_color((lv_obj_t *)obj, lv_color_hex(rgb), 0);
+    }
+}
+
+EULVGL_API void eulvgl_obj_set_border(uintptr_t obj, int width, uint32_t rgb, int opa) {
+    if (obj) {
+        lv_obj_set_style_border_width((lv_obj_t *)obj, (int32_t)width, 0);
+        lv_obj_set_style_border_color((lv_obj_t *)obj, lv_color_hex(rgb), 0);
+        lv_obj_set_style_border_opa((lv_obj_t *)obj, (lv_opa_t)(opa < 0 ? 0 : (opa > 255 ? 255 : opa)), 0);
+    }
+}
+
+EULVGL_API void eulvgl_obj_set_radius(uintptr_t obj, int radius) {
+    if (obj) {
+        lv_obj_set_style_radius((lv_obj_t *)obj, (int32_t)radius, 0);
+    }
+}
+
+EULVGL_API void eulvgl_obj_set_opa(uintptr_t obj, int opa) {
+    if (obj) {
+        lv_obj_set_style_opa((lv_obj_t *)obj, (lv_opa_t)(opa < 0 ? 0 : (opa > 255 ? 255 : opa)), 0);
+    }
+}
+
+EULVGL_API void eulvgl_obj_set_font_size(uintptr_t obj, int px) {
+    if (obj) {
+        lv_obj_set_style_text_font((lv_obj_t *)obj, pick_font(px), 0);
+    }
+}
+
+EULVGL_API void eulvgl_obj_set_shadow(uintptr_t obj, int width, int ofs_x, int ofs_y, uint32_t rgb, int opa) {
+    if (obj) {
+        lv_obj_set_style_shadow_width((lv_obj_t *)obj, (int32_t)width, 0);
+        lv_obj_set_style_shadow_offset_x((lv_obj_t *)obj, (int32_t)ofs_x, 0);
+        lv_obj_set_style_shadow_offset_y((lv_obj_t *)obj, (int32_t)ofs_y, 0);
+        lv_obj_set_style_shadow_color((lv_obj_t *)obj, lv_color_hex(rgb), 0);
+        lv_obj_set_style_shadow_opa((lv_obj_t *)obj, (lv_opa_t)(opa < 0 ? 0 : (opa > 255 ? 255 : opa)), 0);
+    }
+}
+
+/* ============================================================================
+ * Public API — Events (C callback + zero-callback queue)
+ * ============================================================================ */
+
+static int register_event_internal(uintptr_t obj, int event_code, eulvgl_event_cb cb,
+                                   uintptr_t user_data, bool use_queue) {
+    if (!g_state.lvgl_inited || !obj) {
+        return 0;
+    }
+    if (!use_queue && !cb) {
+        return 0;
+    }
+    eulvgl_ev_reg_t *reg = (eulvgl_ev_reg_t *)calloc(1, sizeof(eulvgl_ev_reg_t));
+    if (!reg) {
+        return 0;
+    }
+    reg->id = g_state.next_ev_reg_id++;
+    reg->obj = (lv_obj_t *)obj;
+    reg->event_code = event_code;
+    reg->cb = cb;
+    reg->user_data = user_data;
+    reg->use_queue = use_queue;
+    reg->active = true;
+    /* Subscribe to LV_EVENT_ALL so we also receive LV_EVENT_DELETE for cleanup. */
+    reg->dsc = lv_obj_add_event_cb((lv_obj_t *)obj, eulvgl_event_trampoline, LV_EVENT_ALL, reg);
+    if (!reg->dsc) {
+        free(reg);
+        return 0;
+    }
+    reg->next = g_state.ev_regs;
+    g_state.ev_regs = reg;
+    return reg->id;
+}
+
+EULVGL_API int eulvgl_on_event(uintptr_t obj, int event_code, eulvgl_event_cb cb, uintptr_t user_data) {
+    return register_event_internal(obj, event_code, cb, user_data, false);
+}
+
+EULVGL_API void eulvgl_off_event(int reg_id) {
+    if (reg_id <= 0) {
+        return;
+    }
+    eulvgl_ev_reg_t *reg = g_state.ev_regs;
+    while (reg) {
+        if (reg->id == reg_id) {
+            reg->active = false;
+            if (reg->obj && reg->dsc) {
+                lv_obj_remove_event_dsc(reg->obj, reg->dsc);
+            }
+            eulvgl_remove_ev_reg_node(reg);
+            return;
+        }
+        reg = reg->next;
+    }
+}
+
+EULVGL_API int eulvgl_bind_event(uintptr_t obj, int event_code, uintptr_t tag) {
+    return register_event_internal(obj, event_code, NULL, tag, true);
+}
+
+EULVGL_API int eulvgl_poll_event(void) {
+    if (g_state.ev_q_tail == g_state.ev_q_head) {
+        return 0;
+    }
+    g_state.last_ev = g_state.ev_q[g_state.ev_q_tail];
+    g_state.ev_q_tail = (g_state.ev_q_tail + 1) % EULVGL_EV_Q_SIZE;
+    return 1;
+}
+
+EULVGL_API uintptr_t eulvgl_event_obj(void) {
+    return g_state.last_ev.obj;
+}
+
+EULVGL_API int eulvgl_event_code(void) {
+    return g_state.last_ev.code;
+}
+
+EULVGL_API uintptr_t eulvgl_event_tag(void) {
+    return g_state.last_ev.tag;
 }

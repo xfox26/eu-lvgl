@@ -1,7 +1,17 @@
 #include "eulvgl.h"
 
 #include <stdio.h>
-#include <stdlib.h>
+#include <string.h>
+
+static int g_cb_count = 0;
+static uintptr_t g_cb_last_tag = 0;
+
+static void on_test_event(uintptr_t obj, int event_code, uintptr_t user_data) {
+    (void)obj;
+    (void)event_code;
+    g_cb_count++;
+    g_cb_last_tag = user_data;
+}
 
 static int check(int cond, const char *msg) {
     if (!cond) {
@@ -17,35 +27,155 @@ int main(void) {
     printf("eu-lvgl %s | LVGL %s | SDL3 %d\n",
            eulvgl_version(), eulvgl_lvgl_version(), eulvgl_sdl_version());
 
-    /* Ensure wake before init is a safe no-op (RISK-061). */
-    ok &= check(eulvgl_wake() == 0, "wake before init must be a safe no-op");
+    /* RISK-061: wake before init is a safe no-op. */
+    ok &= check(eulvgl_wake() == 0, "wake before init");
+    ok &= check(eulvgl_is_running() == 0, "not running before init");
 
-    ok &= check(eulvgl_init("eu-lvgl smoke", 640, 480, 1) == 0, "eulvgl_init");
-    if (!ok) {
-        return 1;
-    }
+    ok &= check(eulvgl_init("eu-lvgl smoke", 800, 600, 1) == 0, "eulvgl_init");
+    if (!ok) return 1;
+
+    ok &= check(eulvgl_is_running() == 1, "running after init");
+    ok &= check(eulvgl_window_width() == 800 && eulvgl_window_height() == 600, "window size");
+    eulvgl_set_window_title("eu-lvgl smoke (updated)");
 
     uintptr_t scr = eulvgl_screen_active();
-    ok &= check(scr != 0, "screen handle non-zero");
+    ok &= check(scr != 0, "screen handle");
 
-    uintptr_t lbl = eulvgl_label_create(scr, "Hello from eu-lvgl (LVGL 9.x + SDL3)!");
-    ok &= check(lbl != 0, "label handle non-zero");
-    eulvgl_obj_set_pos(lbl, 24, 24);
+    /* Flex container */
+    uintptr_t col = eulvgl_panel_create(scr);
+    ok &= check(col != 0, "panel create");
+    eulvgl_obj_set_size(col, eulvgl_size_percent(100), eulvgl_size_percent(100));
+    eulvgl_obj_set_flex_flow(col, EULVGL_FLEX_COLUMN);
+    eulvgl_obj_set_flex_align(col, EULVGL_FLEX_ALIGN_START, EULVGL_FLEX_ALIGN_START, EULVGL_FLEX_ALIGN_START);
+    eulvgl_obj_set_pad_all(col, 12);
+    eulvgl_obj_set_pad_gap(col, 8, 8);
+    eulvgl_obj_set_bg_color(col, 0x1E222A, 255);
+    eulvgl_obj_set_border(col, 1, 0x3E4451, 255);
+    eulvgl_obj_set_radius(col, 8);
 
-    uintptr_t btn = eulvgl_button_create(scr, "Click me");
-    ok &= check(btn != 0, "button handle non-zero");
-    eulvgl_obj_center(btn);
+    /* Label */
+    uintptr_t lbl = eulvgl_label_create(col, "Hello from eu-lvgl (UTF-8: ação, é, 漢字)");
+    ok &= check(lbl != 0, "label create");
+    eulvgl_obj_set_font_size(lbl, 18);
+    eulvgl_obj_set_text_color(lbl, 0xECEFF4);
+    eulvgl_label_set_long_mode(lbl, EULVGL_LABEL_LONG_WRAP);
+    ok &= check(strstr(eulvgl_label_get_text(lbl), "eu-lvgl") != NULL, "label get_text");
 
+    /* Button + callback + event queue */
+    uintptr_t btn = eulvgl_button_create(col, "Click me");
+    ok &= check(btn != 0, "button create");
+    eulvgl_button_set_text(btn, "Press me");
+    ok &= check(strcmp(eulvgl_button_get_text(btn), "Press me") == 0, "button get_text");
+    int reg = eulvgl_on_event(btn, EULVGL_EVENT_DELETE, on_test_event, 0x1234U);
+    ok &= check(reg > 0, "eulvgl_on_event");
+    int qreg = eulvgl_bind_event(btn, EULVGL_EVENT_DELETE, 0x5678U);
+    ok &= check(qreg > 0, "eulvgl_bind_event");
+    eulvgl_group_add(btn);
+
+    /* TextArea */
+    uintptr_t ta = eulvgl_textarea_create(col, "Type here...", 1);
+    ok &= check(ta != 0, "textarea create");
+    eulvgl_textarea_set_text(ta, "Threaded Euphoria");
+    ok &= check(strcmp(eulvgl_textarea_get_text(ta), "Threaded Euphoria") == 0, "textarea get_text");
+    eulvgl_textarea_set_password_mode(ta, 1);
+    eulvgl_textarea_set_max_length(ta, 64);
+
+    /* Checkbox & Switch */
+    uintptr_t cb = eulvgl_checkbox_create(col, "Enable option");
+    eulvgl_checkbox_set_checked(cb, 1);
+    ok &= check(eulvgl_checkbox_is_checked(cb) == 1, "checkbox checked");
+
+    uintptr_t sw = eulvgl_switch_create(col);
+    eulvgl_switch_set_checked(sw, 1);
+    ok &= check(eulvgl_switch_is_checked(sw) == 1, "switch checked");
+
+    /* Slider & Bar */
+    uintptr_t sl = eulvgl_slider_create(col, 0, 100, 42);
+    ok &= check(eulvgl_slider_get_value(sl) == 42, "slider initial value");
+    eulvgl_slider_set_value(sl, 77, 0);
+    ok &= check(eulvgl_slider_get_value(sl) == 77, "slider updated value");
+
+    uintptr_t bar = eulvgl_bar_create(col, 0, 100, 55);
+    ok &= check(eulvgl_bar_get_value(bar) == 55, "bar value");
+
+    /* Dropdown */
+    uintptr_t dd = eulvgl_dropdown_create(col, "Alpha\nBeta\nGamma");
+    eulvgl_dropdown_set_selected(dd, 1);
+    ok &= check(eulvgl_dropdown_get_selected(dd) == 1, "dropdown selected index");
+    ok &= check(strcmp(eulvgl_dropdown_get_selected_text(dd), "Beta") == 0, "dropdown selected text");
+
+    /* List */
+    uintptr_t lst = eulvgl_list_create(col);
+    eulvgl_list_add_text(lst, "Header");
+    uintptr_t lbtn = eulvgl_list_add_button(lst, "Item 1");
+    ok &= check(strcmp(eulvgl_list_get_button_text(lst, lbtn), "Item 1") == 0, "list button text");
+
+    /* Table */
+    uintptr_t tbl = eulvgl_table_create(col, 2, 2);
+    eulvgl_table_set_cell(tbl, 0, 0, "Key");
+    eulvgl_table_set_cell(tbl, 0, 1, "Val");
+    eulvgl_table_set_cell(tbl, 1, 0, "FPS");
+    eulvgl_table_set_cell(tbl, 1, 1, "60");
+    eulvgl_table_set_col_width(tbl, 0, 100);
+    ok &= check(strcmp(eulvgl_table_get_cell(tbl, 1, 1), "60") == 0, "table cell");
+
+    /* Chart */
+    uintptr_t chart = eulvgl_chart_create(col, EULVGL_CHART_TYPE_LINE, 8);
+    eulvgl_chart_set_range(chart, 0, 100);
+    uintptr_t ser = eulvgl_chart_add_series(chart, 0x88C0D0);
+    ok &= check(ser != 0, "chart series");
+    eulvgl_chart_set_next_value(chart, ser, 20);
+    eulvgl_chart_set_next_value(chart, ser, 65);
+    eulvgl_chart_refresh(chart);
+
+    /* TabView */
+    uintptr_t tv = eulvgl_tabview_create(col);
+    uintptr_t t1 = eulvgl_tabview_add_tab(tv, "One");
+    uintptr_t t2 = eulvgl_tabview_add_tab(tv, "Two");
+    ok &= check(t1 != 0 && t2 != 0, "tabview tabs");
+    eulvgl_tabview_set_active(tv, 1, 0);
+    ok &= check(eulvgl_tabview_get_active(tv) == 1, "tabview active");
+
+    /* Grid */
+    uintptr_t grid = eulvgl_panel_create(t1);
+    int32_t cols[2] = { eulvgl_grid_fr(1), eulvgl_grid_fr(1) };
+    int32_t rows[2] = { eulvgl_grid_content(), eulvgl_grid_content() };
+    ok &= check(eulvgl_obj_set_grid(grid, cols, 2, rows, 2) == 0, "grid set");
+    uintptr_t glbl = eulvgl_label_create(grid, "Cell 0,0");
+    eulvgl_obj_set_grid_cell(glbl, EULVGL_GRID_ALIGN_START, 0, 1, EULVGL_GRID_ALIGN_CENTER, 0, 1);
+
+    /* Spinner, Arc & MsgBox */
+    uintptr_t sp = eulvgl_spinner_create(t2, 1000, 60);
+    uintptr_t arc = eulvgl_arc_create(t2, 0, 100, 33);
+    ok &= check(sp != 0 && eulvgl_arc_get_value(arc) == 33, "spinner & arc");
+    uintptr_t mb = eulvgl_msgbox_create("Notice", "All widgets ready", 1);
+    ok &= check(mb != 0 && eulvgl_msgbox_add_button(mb, "OK") != 0, "msgbox");
+    eulvgl_msgbox_close(mb);
+
+    /* Theme switch & focus helpers */
+    eulvgl_set_theme(0, 0x3B82F6, 0x10B981);
+    eulvgl_set_theme(1, 0x3B82F6, 0x10B981);
+    eulvgl_focus_next();
+    eulvgl_focus_prev();
+
+    /* Pump several headless ticks */
     ok &= check(eulvgl_wake() == 0, "wake while running");
-
     for (int i = 0; i < 5; i++) {
         ok &= check(eulvgl_step(16) == 1, "eulvgl_step running");
     }
 
-    eulvgl_shutdown();
+    /* Trigger delete callback + queued delete event */
+    eulvgl_obj_delete(btn);
+    ok &= check(g_cb_count == 1 && g_cb_last_tag == 0x1234U, "raw delete callback fired");
+    ok &= check(eulvgl_poll_event() == 1 && eulvgl_event_code() == EULVGL_EVENT_DELETE
+                && eulvgl_event_tag() == 0x5678U, "queued delete event fired");
+    ok &= check(eulvgl_poll_event() == 0, "event queue drained");
 
-    /* Ensure wake and repeated shutdown after quit are safe no-ops (RISK-061). */
-    ok &= check(eulvgl_wake() == 0, "wake after shutdown must be a safe no-op");
+    /* Shutdown & RISK-061 post-shutdown safety */
+    eulvgl_request_quit();
+    ok &= check(eulvgl_is_running() == 0, "request_quit clears running");
+    eulvgl_shutdown();
+    ok &= check(eulvgl_wake() == 0, "wake after shutdown safe no-op");
     eulvgl_shutdown();
 
     if (ok) {

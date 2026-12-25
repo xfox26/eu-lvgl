@@ -1,0 +1,13 @@
+Third-Party Notices for eu-lvgl
+================================
+
+This package bundles the following third-party libraries statically (exact pinned
+versions and full license texts will be recorded in Phase 1):
+
+1. LVGL 9.x (Light and Versatile Graphics Library)
+   - Repository: https://github.com/lvgl/lvgl
+   - License: MIT
+
+2. SDL3 (Simple DirectMedia Layer 3, slim build)
+   - Repository: https://github.com/libsdl-org/SDL
+   - License: zlib

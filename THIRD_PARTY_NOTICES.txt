@@ -1,13 +1,23 @@
 Third-Party Notices for eu-lvgl
 ================================
 
-This package bundles the following third-party libraries statically (exact pinned
-versions and full license texts will be recorded in Phase 1):
+This package bundles the following third-party libraries statically into a
+single self-contained binary (`libeulvgl.so` / `eulvgl.dll`).
 
-1. LVGL 9.x (Light and Versatile Graphics Library)
+1. LVGL v9.6.1 (Light and Versatile Graphics Library)
    - Repository: https://github.com/lvgl/lvgl
-   - License: MIT
+   - Commit: a57f5f6880774798fed780267f0c7f7ed28e4973
+   - Tarball SHA-256: 5ceff62b9d773b9c7b6e4f5ff062433c38283a5cc902ebff31dcc8ff19d9d7b8
+   - License: MIT License (Copyright (c) LVGL Kft)
+   - Note: Built in pure C99 mode with ThorVG, demos, examples, and built-in
+     SDL2/X11/Wayland/Win32 display drivers disabled.
 
-2. SDL3 (Simple DirectMedia Layer 3, slim build)
+2. SDL3 release-3.4.22 (Simple DirectMedia Layer 3, slim static build)
    - Repository: https://github.com/libsdl-org/SDL
-   - License: zlib
+   - Commit: 4efb4a0d95e8187a77f2574d197e6843e483c5bf
+   - Tarball SHA-256: 60311d7eb782ba4db8dcf29c01c25e04071973a464a31dd96016dcdbe3ec9427
+   - License: zlib License (Copyright (C) 1997-2026 Sam Lantinga)
+   - Note: Built statically with audio, camera, haptic, sensor, joystick,
+     gamepad, hidapi, power, dialog, gpu, vulkan, tray, and test subsystems
+     disabled (`OFF`). On Windows, GameInput C++ stubs are excluded via
+     `c_src/patch_sdl3.cmake` for a pure-C build with zero libstdc++ dependency.

@@ -23,6 +23,10 @@ Before starting any phase, read `/home/doug/eu-ecosystem/`:
 - **Slim SDL3 (`[RISK-060]`):** explicitly disable `SDL_AUDIO=OFF`, `SDL_CAMERA=OFF`, `SDL_HAPTIC=OFF`, `SDL_SENSOR=OFF`, `SDL_JOYSTICK=OFF`, `SDL_GAMEPAD=OFF`, `SDL_TEST=OFF` in CMake. Audio belongs to `eu-audio`.
 - **Thread-safe wake & shutdown (`[RISK-061]`):** register custom event via `SDL_RegisterEvents(1)` **before** spawning any worker threads, and guard `eulvgl_wake()` with an atomic `g_running` flag to prevent `SDL_PushEvent()` after `SDL_Quit()`.
 - **Ergonomic Layer 1 (`[RISK-062]`):** expose declarative `ui_window`, `ui_vbox`, `ui_hbox`, `ui_label`, `ui_button`, `ui_on_click`, `ui_run` with dark theme and sensible padding defaults (a minimal app should fit in ~20–25 lines).
+- **API Abstraction Principle (user directive):**
+  - **Layer 1 (Simple / `ui.e`):** maximize abstraction and simplicity for rapid implementation and low learning curve.
+  - **Layer 2 (Full / `widgets.e`, `layout.e`, `style.e`, `events.e`):** expose detailed functions, while still abstracting away raw pointers, handles, offsets, etc. wherever practical to aid understanding.
+  - Layers 1 and 2 do **not** need to be interoperable if interoperability adds excessive complexity.
 - **Headless CI:** support `SDL_VIDEODRIVER=dummy` for CI, ASan, and TSan tests.
 - **Unified Docs:** include `docs/ext/lvgl/` in all 6 release archives per `SPEC_BUNDLE.md`.
 - **Ecosystem Sync:** update `/home/doug/eu-ecosystem/STATUS.md` and `ECOSYSTEM_STATE.json` after each milestone (local commit only in `eu-ecosystem`, never push).

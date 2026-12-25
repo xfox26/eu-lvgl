@@ -2,7 +2,7 @@
 
 Modern, lightweight, portable, and multithreading-ready GUI library for **Threaded Euphoria**, built on **LVGL 9.x** over a slim static **SDL3** backend.
 
-> **Status:** Workspace initialized — ready for Phase 1 (`c_src/` CMake + static LVGL 9.x + slim SDL3).
+> **Status:** Phase 1 complete — pure-C99 static **LVGL v9.6.1** + slim static **SDL3 3.4.22** validated on `linux-x64` and `windows-x64`. Ready for Phase 2 (full C shim).
 
 ## Planned Architecture
 

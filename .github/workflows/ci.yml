@@ -138,9 +138,17 @@ jobs:
           EUI="$TEU_ROOT/bin/eui.exe"
           for t in tests/t_lvgl_wrapper.e tests/t_lvgl_threads.e; do
             echo "--- eui.exe: $t ---"
-            SDL_VIDEODRIVER=dummy "$EUI" -batch -i include -i "$TEU_ROOT/include" "$t"
+            if ! SDL_VIDEODRIVER=dummy "$EUI" -batch -eudir "$TEU_ROOT" -i include -i "$TEU_ROOT/include" "$t" </dev/null; then
+              echo "=== ex.err ==="
+              cat ex.err 2>/dev/null || echo "(no ex.err)"
+              exit 1
+            fi
           done
           for d in demo/ext/lvgl/*.ex; do
             echo "--- eui.exe demo: $d ---"
-            SDL_VIDEODRIVER=dummy EULVGL_DEMO_FRAMES=10 "$EUI" -batch -i include -i "$TEU_ROOT/include" "$d"
+            if ! SDL_VIDEODRIVER=dummy EULVGL_DEMO_FRAMES=10 "$EUI" -batch -eudir "$TEU_ROOT" -i include -i "$TEU_ROOT/include" "$d" </dev/null; then
+              echo "=== ex.err ==="
+              cat ex.err 2>/dev/null || echo "(no ex.err)"
+              exit 1
+            fi
           done

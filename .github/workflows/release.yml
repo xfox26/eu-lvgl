@@ -47,6 +47,7 @@ jobs:
             processor: i686
             lib_file: libeulvgl.so
             deb_arch: i386
+            multiarch_dir: i386-linux-gnu
             apt_cross_pkg: "gcc-i686-linux-gnu libc6-dev:i386"
             ext: tar.gz
           - platform: linux-arm
@@ -59,6 +60,7 @@ jobs:
             processor: armv7l
             lib_file: libeulvgl.so
             deb_arch: armhf
+            multiarch_dir: arm-linux-gnueabihf
             apt_cross_pkg: "gcc-arm-linux-gnueabihf libc6-dev:armhf"
             ext: tar.gz
           - platform: windows-x64
@@ -142,16 +144,16 @@ jobs:
                 libxss-dev:${ARCH} libwayland-dev:${ARCH} libxkbcommon-dev:${ARCH} \
                 libegl-dev:${ARCH}
 
-              export PKG_CONFIG_PATH=/usr/lib/${TRIPLET}/pkgconfig:/usr/share/pkgconfig
-              export PKG_CONFIG_LIBDIR=/usr/lib/${TRIPLET}/pkgconfig:/usr/share/pkgconfig
+              export PKG_CONFIG_PATH=/usr/lib/${{ matrix.multiarch_dir }}/pkgconfig:/usr/share/pkgconfig
+              export PKG_CONFIG_LIBDIR=/usr/lib/${{ matrix.multiarch_dir }}/pkgconfig:/usr/share/pkgconfig
 
               cmake -S c_src -B build/${{ matrix.platform }} -G Ninja \
                 -DCMAKE_BUILD_TYPE=Release \
                 -DCMAKE_SYSTEM_NAME=${{ matrix.system_name }} \
                 -DCMAKE_SYSTEM_PROCESSOR=${{ matrix.processor }} \
                 -DCMAKE_C_COMPILER=${{ matrix.compiler }} \
-                -DCMAKE_PREFIX_PATH=/usr:/usr/${TRIPLET} \
-                -DCMAKE_LIBRARY_PATH=/usr/lib/${TRIPLET} \
+                -DCMAKE_PREFIX_PATH=/usr:/usr/${{ matrix.multiarch_dir }} \
+                -DCMAKE_LIBRARY_PATH=/usr/lib/${{ matrix.multiarch_dir }} \
                 -DEULVGL_BUILD_TESTS=OFF \
                 ${EXTRA_FLAGS} 2>&1 | tee /tmp/cmake.log
 
@@ -163,7 +165,7 @@ jobs:
               cmake --build build/${{ matrix.platform }} -j2
               ${{ matrix.strip_tool }} --strip-unneeded build/${{ matrix.platform }}/${{ matrix.lib_file }}
               ls -lh build/${{ matrix.platform }}/${{ matrix.lib_file }}
-              readelf -d build/${{ matrix.platform }}/${{ matrix.lib_file }} | grep NEEDED
+              ${TRIPLET}-readelf -d build/${{ matrix.platform }}/${{ matrix.lib_file }} | grep NEEDED
             "
 
       - name: Build Windows (${{ matrix.platform }}) with MinGW (pure C99)

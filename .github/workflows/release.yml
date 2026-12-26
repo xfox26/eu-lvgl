@@ -91,30 +91,49 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Build native Linux (${{ matrix.platform }}) with full X11/Wayland
+      - name: Build native Linux (${{ matrix.platform }}) in debian:bookworm with X11/Wayland
         if: matrix.mode == 'linux-native'
         run: |
           set -euo pipefail
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends \
-            cmake ninja-build zip gcc libc6-dev pkg-config \
-            libx11-dev libxext-dev libxrandr-dev libxcursor-dev \
-            libxfixes-dev libxi-dev libxss-dev \
-            libwayland-dev libxkbcommon-dev wayland-protocols libegl-dev
+          mkdir -p "build/${{ matrix.platform }}"
 
-          cmake -S c_src -B "build/${{ matrix.platform }}" -G Ninja \
-            -DCMAKE_BUILD_TYPE=Release \
-            -DEULVGL_VERSION="${GITHUB_REF_NAME#v}" \
-            -DEULVGL_BUILD_TESTS=OFF 2>&1 | tee /tmp/cmake.log
+          docker run --rm \
+            -v "$PWD:/work" \
+            -w /work \
+            debian:bookworm \
+            bash -euo pipefail -c "
+              export DEBIAN_FRONTEND=noninteractive
+              apt-get update
+              apt-get install -y --no-install-recommends \
+                ca-certificates cmake ninja-build gcc libc6-dev binutils pkg-config \
+                libx11-dev libxext-dev libxrandr-dev libxcursor-dev \
+                libxfixes-dev libxi-dev libxss-dev \
+                libwayland-dev libxkbcommon-dev wayland-protocols libegl-dev
 
-          echo "=== Verifying X11 & Wayland backends (${{ matrix.platform }}) ==="
-          grep "Video drivers:" /tmp/cmake.log
-          grep -q "Video drivers:.*x11(dynamic)" /tmp/cmake.log
-          grep -q "Video drivers:.*wayland(dynamic)" /tmp/cmake.log
+              cmake -S c_src -B build/${{ matrix.platform }} -G Ninja \
+                -DCMAKE_BUILD_TYPE=Release \
+                -DEULVGL_VERSION=${GITHUB_REF_NAME#v} \
+                -DEULVGL_BUILD_TESTS=OFF 2>&1 | tee /tmp/cmake.log
 
-          cmake --build "build/${{ matrix.platform }}" -j2
-          "${{ matrix.strip_tool }}" --strip-unneeded "build/${{ matrix.platform }}/${{ matrix.lib_file }}"
-          ls -lh "build/${{ matrix.platform }}/${{ matrix.lib_file }}"
+              echo '=== Verifying X11 & Wayland backends (${{ matrix.platform }}) ==='
+              grep 'Video drivers:' /tmp/cmake.log
+              grep -q 'Video drivers:.*x11(dynamic)' /tmp/cmake.log
+              grep -q 'Video drivers:.*wayland(dynamic)' /tmp/cmake.log
+
+              cmake --build build/${{ matrix.platform }} -j2
+              ${{ matrix.strip_tool }} --strip-unneeded build/${{ matrix.platform }}/${{ matrix.lib_file }}
+              ls -lh build/${{ matrix.platform }}/${{ matrix.lib_file }}
+              readelf -d build/${{ matrix.platform }}/${{ matrix.lib_file }} | grep NEEDED
+
+              echo '=== Verifying GLIBC compatibility <= 2.36 (${{ matrix.platform }}) ==='
+              MAX_GLIBC=\$(readelf --version-info build/${{ matrix.platform }}/${{ matrix.lib_file }} | grep -oE 'GLIBC_[0-9.]+' | sort -uV | tail -n1)
+              echo \"Max GLIBC required: \$MAX_GLIBC\"
+              HIGHEST=\$(printf '%s\nGLIBC_2.36\n' \"\$MAX_GLIBC\" | sort -V | tail -n1)
+              if [ \"\$HIGHEST\" != 'GLIBC_2.36' ]; then
+                echo \"ERROR: \${MAX_GLIBC} exceeds GLIBC_2.36 compatibility floor!\"
+                exit 1
+              fi
+            "
 
       - name: Build cross Linux (${{ matrix.platform }}) in clean debian:bookworm with X11/Wayland
         if: matrix.mode == 'linux-docker-cross'
@@ -168,6 +187,15 @@ jobs:
               ${{ matrix.strip_tool }} --strip-unneeded build/${{ matrix.platform }}/${{ matrix.lib_file }}
               ls -lh build/${{ matrix.platform }}/${{ matrix.lib_file }}
               ${TRIPLET}-readelf -d build/${{ matrix.platform }}/${{ matrix.lib_file }} | grep NEEDED
+
+              echo '=== Verifying GLIBC compatibility <= 2.36 (${{ matrix.platform }}) ==='
+              MAX_GLIBC=\$(${TRIPLET}-readelf --version-info build/${{ matrix.platform }}/${{ matrix.lib_file }} | grep -oE 'GLIBC_[0-9.]+' | sort -uV | tail -n1)
+              echo \"Max GLIBC required: \$MAX_GLIBC\"
+              HIGHEST=\$(printf '%s\nGLIBC_2.36\n' \"\$MAX_GLIBC\" | sort -V | tail -n1)
+              if [ \"\$HIGHEST\" != 'GLIBC_2.36' ]; then
+                echo \"ERROR: \${MAX_GLIBC} exceeds GLIBC_2.36 compatibility floor!\"
+                exit 1
+              fi
             "
 
       - name: Build Windows (${{ matrix.platform }}) with MinGW (pure C99)

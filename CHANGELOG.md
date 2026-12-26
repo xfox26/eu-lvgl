@@ -2,6 +2,12 @@
 
 All notable changes to `eu-lvgl` will be documented in this file.
 
+## [0.2.3] - 2026-12-26
+
+### Fixed
+- **Linux glibc compatibility (`GLIBC_2.43` / `GLIBC_2.38` not found on older distros):** switched `linux-x64` and `linux-arm64` release builds in `.github/workflows/release.yml` to run inside `debian:bookworm` containers (lowering the glibc floor to `<= 2.36` across all 4 Linux targets, compatible with Debian 12+, Ubuntu 22.04+, Mint 21/22+, etc.) and added a strict CI assertion enforcing `GLIBC <= 2.36`.
+- **Actionable `open_dll()` diagnostics on Linux:** `include/ext/lvgl/loader.e` now reports the actual `dlerror()` reason when a library file exists on disk but fails to load.
+
 ## [0.2.2] - 2026-12-25
 
 ### Fixed

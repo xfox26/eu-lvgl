@@ -72,10 +72,47 @@ end function
 --
 -- Returns:
 -- Non-zero `open_dll()` handle on success, or `0` if no candidate could be loaded.
+sequence g_last_load_error = ""
+integer  g_dlerr_inited = 0
+integer  g_c_dlerror = -1
+
+procedure init_dlerror()
+	if g_dlerr_inited then
+		return
+	end if
+	g_dlerr_inited = 1
+	ifdef UNIX then
+		atom dl_lib = open_dll("libc.so.6")
+		if dl_lib != 0 then
+			g_c_dlerror = define_c_func(dl_lib, "dlerror", {}, C_POINTER)
+		end if
+		if g_c_dlerror = -1 then
+			dl_lib = open_dll("libdl.so.2")
+			if dl_lib != 0 then
+				g_c_dlerror = define_c_func(dl_lib, "dlerror", {}, C_POINTER)
+			end if
+		end if
+	end ifdef
+end procedure
+
+function last_dl_error()
+	ifdef UNIX then
+		if g_c_dlerror != -1 then
+			atom p = c_func(g_c_dlerror, {})
+			if p != 0 then
+				return peek_string(p)
+			end if
+		end if
+	end ifdef
+	return ""
+end function
+
 public function load_ext_library(sequence candidates, sequence display_name)
 	sequence roots = {}
 	sequence eu_root = exe_eu_root()
 	object env_eudir = getenv("EUDIR")
+	g_last_load_error = ""
+	init_dlerror()
 
 	if length(eu_root) > 0 then
 		roots = append(roots, eu_root)
@@ -92,6 +129,12 @@ public function load_ext_library(sequence candidates, sequence display_name)
 				atom lib = open_dll(full_path)
 				if lib != 0 then
 					return lib
+				end if
+				sequence err = last_dl_error()
+				if length(err) > 0 then
+					g_last_load_error = err
+				else
+					g_last_load_error = full_path & ": open_dll() failed"
 				end if
 			end if
 		end for
@@ -165,6 +208,9 @@ public function get_eulvgl_dll()
 	eulvgl_dll = load_ext_library(candidates, "eu-lvgl")
 	if eulvgl_dll = 0 then
 		puts(2, "ERROR [eu-lvgl]: could not load shared library (expected lib/libeulvgl.so or lib/eulvgl.dll).\n")
+		if length(g_last_load_error) > 0 then
+			puts(2, "  cause: " & g_last_load_error & "\n")
+		end if
 		abort(1)
 	end if
 	return eulvgl_dll

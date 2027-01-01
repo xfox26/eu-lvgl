@@ -6,7 +6,7 @@
 
 | Module | Summary | Exports |
 | :--- | :--- | :--- |
-| [`lvgl.e`](#lvgle) | **eu-lvgl** — Official GUI extension for **Threaded Euphoria**, built on | entrypoint / re-exports |
+| [`lvgl.e`](#lvgle) | **eu-lvgl** — Official GUI extension for **Euphoria MT**, built on | entrypoint / re-exports |
 | [`events.e`](#eventse) | **Layer 2 — Events & Thread Bridge API** (`namespace lvgl_events`). | 8 routines, 11 constants |
 | [`layout.e`](#layoute) | **Layer 2 — Layout API** (`namespace lvgl_layout`). | 17 routines, 27 constants |
 | [`style.e`](#stylee) | **Layer 2 — Styling API** (`namespace lvgl_style`). | 17 routines, 34 constants |
@@ -16,7 +16,7 @@
 
 ## `lvgl.e`
 
-**eu-lvgl** — Official GUI extension for **Threaded Euphoria**, built on
+**eu-lvgl** — Official GUI extension for **Euphoria MT**, built on
 **LVGL v9.6.1** (MIT) over a slim static **SDL3 3.4.22** (zlib) backend.
 
 Including `ext/lvgl/lvgl.e` re-exports both API layers through one entry point:
@@ -852,7 +852,7 @@ end procedure
 
 integer win = ui_window("Demo", 420, 260)
 integer card = ui_card(win)
-ui_title(card, "Hello, Threaded Euphoria!")
+ui_title(card, "Hello, Euphoria MT!")
 status = ui_label(card, "Clicks: 0")
 ui_button(card, "Click me", routine_id("on_click"))
 ui_run()

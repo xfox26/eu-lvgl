@@ -1,5 +1,5 @@
 --**
--- **eu-lvgl** — Official GUI extension for **Threaded Euphoria**, built on
+-- **eu-lvgl** — Official GUI extension for **Euphoria MT**, built on
 -- **LVGL v9.6.1** (MIT) over a slim static **SDL3 3.4.22** (zlib) backend.
 --
 -- Including `ext/lvgl/lvgl.e` re-exports both API layers through one entry point:

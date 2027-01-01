@@ -4,7 +4,7 @@
 [![Release](https://img.shields.io/github/v/release/xfox26/eu-lvgl)](https://github.com/xfox26/eu-lvgl/releases)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
-Modern, lightweight, portable, and multithreading-ready GUI extension for **[Threaded Euphoria](https://github.com/xfox26/threaded_euphoria)**, built on **LVGL v9.6.1** (MIT) over a slim static **SDL3 3.4.22** (zlib) backend.
+Modern, lightweight, portable, and multithreading-ready GUI extension for **[Euphoria MT](https://github.com/xfox26/EuphoriaMT)**, built on **LVGL v9.6.1** (MIT) over a slim static **SDL3 3.4.22** (zlib) backend.
 
 ## Highlights
 
@@ -33,7 +33,7 @@ end procedure
 
 integer win = ui_window("Hello eu-lvgl", 480, 280)
 integer card = ui_card(win)
-ui_title(card, "Threaded Euphoria GUI")
+ui_title(card, "Euphoria MT GUI")
 lbl_status = ui_label(card, "Ready.")
 ui_button(card, "Click me", routine_id("on_click"))
 ui_run()
@@ -69,14 +69,14 @@ chan_destroy(ch)
 
 ## Target Platforms
 
-Prebuilt archives are published for all 6 canonical Threaded Euphoria targets:
+Prebuilt archives are published for all 6 canonical Euphoria MT targets:
 
 - `linux-x64`, `linux-x86`, `linux-arm64`, `linux-arm`
 - `windows-x64`, `windows-x86`
 
 ## Installation (Bundle Layout)
 
-Extract the release archive (`eu-lvgl-<tag>-<platform>.tar.gz` / `.zip`) directly over your Threaded Euphoria root directory (`<eu_root>/`):
+Extract the release archive (`eu-lvgl-<tag>-<platform>.tar.gz` / `.zip`) directly over your Euphoria MT root directory (`<eu_root>/`):
 
 - `lib/libeulvgl.so` or `lib/eulvgl.dll`
 - `include/ext/lvgl/*.e`

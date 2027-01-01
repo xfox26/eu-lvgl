@@ -3,7 +3,7 @@
 -- ============================================================================
 -- Every widget and layout primitive available in `eu-lvgl` organized into
 -- 4 clean tabs with heavily commented code so you can copy-paste snippets
--- straight into your own Threaded Euphoria applications.
+-- straight into your own Euphoria MT applications.
 --
 -- Run:         eui demo/ext/lvgl/07_widget_gallery.ex
 -- Headless CI: SDL_VIDEODRIVER=dummy EULVGL_DEMO_FRAMES=8 eui demo/ext/lvgl/07_widget_gallery.ex
@@ -380,7 +380,7 @@ g_cb_ro = lvgl_checkbox_create(code_hdr, "Read-only")
 lvgl_bind_event(g_cb_ro, EVENT_VALUE_CHANGED, TAG_CODE_RO)
 
 constant SAMPLE_CODE =
-	"-- Threaded Euphoria sample (UTF-8: ação, é, 漢字)\n" &
+	"-- Euphoria MT sample (UTF-8: ação, é, 漢字)\n" &
 	"include ext/lvgl/lvgl.e\n" &
 	"\n" &
 	"integer count = 0\n" &

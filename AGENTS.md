@@ -1,7 +1,7 @@
 # AGENTS.md — `eu-lvgl`
 
 ## Project Overview
-- **Package:** `eu-lvgl` (official GUI extension for the **Threaded Euphoria Bundle**)
+- **Package:** `eu-lvgl` (official GUI extension for the **Euphoria MT Bundle**)
 - **Underlying C Libraries:** **LVGL 9.x** (MIT) + slim static **SDL3** (zlib) — single self-contained binary (`libeulvgl.so` / `eulvgl.dll`)
 - **Targets:** `linux-x64`, `linux-x86`, `linux-arm64`, `linux-arm`, `windows-x64`, `windows-x86` (validate `linux-x64` and `windows-x64` first, then expand to the remaining 4 targets)
 

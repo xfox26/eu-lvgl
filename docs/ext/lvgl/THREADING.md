@@ -56,7 +56,7 @@ shared_destroy(stop_flag)
 
 ## Error Isolation with `std/try.e`
 
-Threaded Euphoria uses `std/try.e:try_call()` (rather than `try/catch` syntax). Remember that **`try_call()` rolls back mutations to global variables** on return, so update UI counters outside the `try_call()` callback after inspecting `res[1] = TRY_OK` / `TRY_ERROR`:
+Euphoria MT uses `std/try.e:try_call()` (rather than `try/catch` syntax). Remember that **`try_call()` rolls back mutations to global variables** on return, so update UI counters outside the `try_call()` callback after inspecting `res[1] = TRY_OK` / `TRY_ERROR`:
 
 ```euphoria
 sequence res = try_call(routine_id("process_item"), {msg})

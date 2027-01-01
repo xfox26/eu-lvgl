@@ -21,7 +21,7 @@
 --
 -- integer win = ui_window("Demo", 420, 260)
 -- integer card = ui_card(win)
--- ui_title(card, "Hello, Threaded Euphoria!")
+-- ui_title(card, "Hello, Euphoria MT!")
 -- status = ui_label(card, "Clicks: 0")
 -- ui_button(card, "Click me", routine_id("on_click"))
 -- ui_run()

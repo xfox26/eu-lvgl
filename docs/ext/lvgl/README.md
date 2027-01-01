@@ -1,6 +1,6 @@
 # eu-lvgl
 
-Modern, lightweight, portable, and multithreading-ready GUI extension for **Threaded Euphoria**, built on **LVGL v9.6.1** (MIT) over a slim static **SDL3 3.4.22** (zlib) backend.
+Modern, lightweight, portable, and multithreading-ready GUI extension for **Euphoria MT**, built on **LVGL v9.6.1** (MIT) over a slim static **SDL3 3.4.22** (zlib) backend.
 
 ## Highlights
 
@@ -32,7 +32,7 @@ end procedure
 
 integer win = ui_window("Hello eu-lvgl", 480, 280)
 integer card = ui_card(win)
-ui_title(card, "Threaded Euphoria GUI")
+ui_title(card, "Euphoria MT GUI")
 lbl_status = ui_label(card, "Ready.")
 ui_button(card, "Click me", routine_id("on_click"))
 ui_run()
